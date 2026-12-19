@@ -2,6 +2,32 @@
 
 All notable changes to this collection will be documented here.
 
+## [Unreleased]
+
+### Added
+- The shared bot pattern in `bot_common.py`: `BotConfig.from_env()`, `load_secret()` /
+  `require_secret()`, `load_vault_secrets()` / `load_vault_credentials()` (Vault path
+  templates filled from the environment), `matrix_session()` (one saved device per bot),
+  `new_client()`, `run_bot()`, `join_room()`, `send_text()`, `is_allowed()`,
+  `setup_logging()`, `run()`
+- `tests/test_bot_common.py` (stdlib unittest, fake Vault and homeserver) and a CI job
+- Inventory vars `vault_matrix_host`, `vault_anthropic_host`; the unit now sets
+  `VAULT_ANTHROPIC_HOST`
+
+### Changed
+- salty-bot, card-capture-bot, brain2-bot and matrix-watcher start, read secrets, log in
+  and run through `bot_common`; their message handling is unchanged
+- Vault mode reuses one Matrix device per bot instead of a password login (and a new
+  device) on every start
+- No host defaults in code: `VAULT_BOT_HOST` / `VAULT_MATRIX_HOST` / `VAULT_ANTHROPIC_HOST`
+  must be set; `vault_bot_host` defaults to the inventory_hostname
+- Allowed users: an empty `MATRIX_ALLOWED_USERS` now allows no one in every bot (salty and
+  card-capture used to allow everyone); `*` allows everyone on purpose
+- The secrets-file fallback for running by hand is the file named by `BOT_SECRETS_FILE`
+  (was a fixed path)
+- A failed initial sync or room join exits 1, so systemd restarts the bot (some bots used
+  to exit 0 or carry on without joining)
+
 ## [0.1.0] - 2026-05-05
 
 ### Added

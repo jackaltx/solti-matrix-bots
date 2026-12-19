@@ -80,7 +80,10 @@ title, a commit message).
 
 `roles/mail_bot/`, following the collection's pattern: `bot_properties`, state-driven tasks
 delegating to `_bot_base`, `vault_approle: true`, the script in `files/mail-bot.py`, and an entry
-in `manage-bot.sh`.
+in `manage-bot.sh`. The script starts from the shared bot pattern (`bot_common.py`, see the
+`_bot_base` README): startup, Vault secrets, Matrix login on one saved device, the allowed-users
+check and the run loop come from there. It adds its `VAULT_SECRETS`, the IMAP poll (started in
+`on_ready`) and the room commands.
 
 ```yaml
 bot_properties:

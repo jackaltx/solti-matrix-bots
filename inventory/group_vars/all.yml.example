@@ -42,4 +42,10 @@ matrix_allowed_users: "@user1:{{ domain }},@user2:{{ domain }}"
 #   ~/.secrets/vault-secrets/<host>-<bot>-role-id.txt written by hashivault configure_bot_approle)
 # vault_addr: Vault HTTPS URL that bots call at runtime to exchange AppRole creds for a token
 vault_approle_host: "<vault_host>"
+# Vault path keys for bots with vault_approle: true (see roles/_bot_base/files/bot_common.py):
+#   runtime/<vault_bot_host>/<bot>/...           (vault_bot_host defaults to the inventory_hostname)
+#   infrastructure/<vault_matrix_host>/synapse/bots/<bot localpart>  → password
+#   infrastructure/<vault_anthropic_host>/anthropic                  → api_key
+vault_matrix_host: "<matrix_host>"
+vault_anthropic_host: "<anthropic_host>"
 vault_addr: "https://vault.example.com"

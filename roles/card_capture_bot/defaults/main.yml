@@ -56,7 +56,12 @@ bot_properties:
   # Vault AppRole — bot fetches all secrets at startup instead of baked env vars.
   # Prerequisites: run hashivault configure_bot_approle, then redeploy.
   vault_approle: true
-  vault_bot_host: "bot-test"     # inventory_hostname where this bot runs (Vault path key)
-  vault_matrix_host: "matrix-web"  # inventory_hostname of the Matrix server
+  # Vault path keys (see bot_common.VAULT_PATH_VARS). Set in the inventory; no host defaults:
+  #   vault_bot_host       — where this bot runs (default: the inventory_hostname)
+  #   vault_matrix_host    — host key of the Matrix server's secrets
+  #   vault_anthropic_host — host key of the shared Anthropic API key
+  vault_bot_host: "{{ vault_bot_host | default(inventory_hostname) }}"
+  vault_matrix_host: "{{ vault_matrix_host | default('') }}"
+  vault_anthropic_host: "{{ vault_anthropic_host | default('') }}"
 
 card_capture_bot_state: "prepare"

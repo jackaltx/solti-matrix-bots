@@ -183,6 +183,9 @@ Defined in `solti-docker/inventory/group_vars/rustfs_svc.yml`.
 
 Each bot has its own AppRole role and policy. Policy scopes read to exactly the
 Vault paths that bot needs. Defined by `solti-docker/roles/hashivault/tasks/configure_bot_approle.yml`.
+In each bot script the paths are a `VAULT_SECRETS` list read by `bot_common.load_vault_secrets()`;
+the host parts come from the inventory (`vault_bot_host`, `vault_matrix_host`,
+`vault_anthropic_host`), never from defaults in code.
 
 ---
 

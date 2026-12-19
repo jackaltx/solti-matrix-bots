@@ -317,6 +317,28 @@ bot_properties:
 `_bot_base` reads this dict and handles venv creation, script deployment, service
 rendering, and systemd enable/start — the same way for every bot.
 
+### The bot pattern (`bot_common.py`)
+
+Every bot script starts, reads secrets, logs in and runs the same way, through
+`roles/_bot_base/files/bot_common.py`; the script itself holds only its handlers and its
+own storage. See [`roles/_bot_base/README.md`](roles/_bot_base/README.md#the-bot-pattern-files-bot_commonpy)
+for what a bot writes and what it gets, with a minimal example. Tests:
+`python3 -m unittest discover -s tests -v`.
+
+### Adding a new bot
+
+1. `roles/my_bot/defaults/main.yml`: `bot_properties` (and `vault_approle: true` with the
+   Vault path keys, if it reads secrets from Vault).
+2. `roles/my_bot/tasks/main.yml`: the state checks and delegation to `_bot_base`, copied
+   from an existing bot role.
+3. `roles/my_bot/files/my-bot.py`: start from the minimal bot in the `_bot_base` README;
+   add `VAULT_SECRETS`, the handlers, and any storage.
+4. `manage-bot.sh`: add the bot to `BOT_MAP` and `SUPPORTED_BOTS`.
+5. `inventory/localhost.yml` and your private inventory: a `my_bot_svc` group.
+6. `inventory/group_vars/all.yml.example`: its room setting.
+7. If it uses Vault: an AppRole for it (solti-docker `hashivault configure_bot_approle`) and
+   its secrets at the paths in `VAULT_SECRETS`.
+
 ---
 
 ## Security
