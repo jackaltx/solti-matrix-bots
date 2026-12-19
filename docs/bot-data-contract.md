@@ -19,10 +19,10 @@ service (Redis, etc.), add a column and annotate every existing bot.
 | Bot | Matrix | Anthropic | MongoDB | S3 | Redis | Vault path |
 |-----|--------|-----------|---------|-----|-------|------------|
 | matrix-watcher | read | — | — | — | — | — |
-| claude-code-bot | read | claude-haiku (analysis) | — | — | — | `infrastructure/mylab/anthropic` |
+| claude-code-bot | read | claude-haiku (analysis) | — | — | — | `infrastructure/<anthropic_host>/anthropic` |
 | brain2-bot | read | claude-haiku (classify) | write: `ideas`, `replay_log` | — | — | `runtime/<host>/brain2-bot/{mongodb,anthropic}` |
-| card-capture-bot | read | claude-sonnet (vision) | write: `inbox`, `people`, `bot_state`, `replay_log` | write: `card-capture/` | — | `runtime/<host>/card-capture-bot/{mongodb,rustfs,anthropic}` + `infrastructure/matrix-web/synapse/bots/card-capture` |
-| salty-bot | read | claude-sonnet (vision) + claude-haiku (text cleanup) | write: `ideas`, `sessions`, `processed_events` | write: `salty-captures/` | **planned** | `runtime/<host>/salty-bot/{mongodb,rustfs,anthropic}` + `infrastructure/matrix-web/synapse/bots/salty` |
+| card-capture-bot | read | claude-sonnet (vision) | write: `inbox`, `people`, `bot_state`, `replay_log` | write: `card-capture/` | — | `runtime/<host>/card-capture-bot/{mongodb,rustfs,anthropic}` + `infrastructure/<matrix_host>/synapse/bots/card-capture` |
+| salty-bot | read | claude-sonnet (vision) + claude-haiku (text cleanup) | write: `ideas`, `sessions`, `processed_events` | write: `salty-captures/` | **planned** | `runtime/<host>/salty-bot/{mongodb,rustfs,anthropic}` + `infrastructure/<matrix_host>/synapse/bots/salty` |
 
 ---
 
@@ -58,7 +58,7 @@ service (Redis, etc.), add a column and annotate every existing bot.
 | S3 | none | — |
 | Redis | none | — |
 
-**Vault paths:** `infrastructure/mylab/anthropic` → `api_key`
+**Vault paths:** `infrastructure/<anthropic_host>/anthropic` → `api_key`
 
 **Scoped access needed:** Matrix token + Anthropic API key.
 
@@ -80,7 +80,7 @@ service (Redis, etc.), add a column and annotate every existing bot.
 
 **Vault paths:**
 - `runtime/<host>/brain2-bot/mongodb` → `uri`, `username`, `password`
-- `runtime/<host>/brain2-bot/anthropic` → `api_key` *(or shared `infrastructure/mylab/anthropic`)*
+- `runtime/<host>/brain2-bot/anthropic` → `api_key` *(or shared `infrastructure/<anthropic_host>/anthropic`)*
 
 **MongoDB user permissions:** `readWrite` on `second_brain` db — `ideas` + `replay_log` collections.
 
@@ -103,8 +103,8 @@ service (Redis, etc.), add a column and annotate every existing bot.
 **Vault paths:**
 - `runtime/<host>/card-capture-bot/mongodb` → `uri`, `username`, `password`
 - `runtime/<host>/card-capture-bot/rustfs` → `access_key`, `secret_key`
-- `infrastructure/matrix-web/synapse/bots/card-capture` → `password` (Matrix login)
-- `infrastructure/mylab/anthropic` → `api_key`
+- `infrastructure/<matrix_host>/synapse/bots/card-capture` → `password` (Matrix login)
+- `infrastructure/<anthropic_host>/anthropic` → `api_key`
 
 **MongoDB user permissions:** `readWrite` on `second_brain` — `inbox`, `people`, `bot_state`, `replay_log`.
 
@@ -129,8 +129,8 @@ service (Redis, etc.), add a column and annotate every existing bot.
 **Vault paths:**
 - `runtime/<host>/salty-bot/mongodb` → `uri`, `username`, `password`
 - `runtime/<host>/salty-bot/rustfs` → `access_key`, `secret_key`
-- `infrastructure/matrix-web/synapse/bots/salty` → `password` (Matrix login)
-- `infrastructure/mylab/anthropic` → `api_key`
+- `infrastructure/<matrix_host>/synapse/bots/salty` → `password` (Matrix login)
+- `infrastructure/<anthropic_host>/anthropic` → `api_key`
 
 **MongoDB user permissions:** `readWrite` on `second_brain` — `ideas`, `sessions`, `processed_events`.
 
@@ -149,7 +149,7 @@ service (Redis, etc.), add a column and annotate every existing bot.
 
 ### Anthropic API Key
 
-Currently: `infrastructure/mylab/anthropic` → `api_key` (one key for all bots).
+Currently: `infrastructure/<anthropic_host>/anthropic` → `api_key` (one key for all bots).
 
 Brain2-bot references a separate `anthropic` path under `runtime/` but in practice
 the same key is used. **Decision deferred:** per-bot API keys would allow per-bot

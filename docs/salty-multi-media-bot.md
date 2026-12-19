@@ -151,7 +151,7 @@ source ~/.secrets/LabMatrix
 ```
 
 Shares the Python venv at `~/matrix-bots/venv` with all other bots. Requires
-the `@salty` Matrix user (provisioned by `mylab/playbooks/matrix/salty-matrix-config.yml`).
+the `@salty` Matrix user (provisioned with solti-matrix-mgr `matrix_config`).
 
 ---
 
@@ -253,7 +253,7 @@ MongoDB schema addition — `second_brain.projects`:
   "status":     "active | closed",
   "created_at": "...",
   "closed_at":  null,
-  "sender":     "@jackal:example.com",
+  "sender":     "@user:example.com",
   "captures":   ["<ideas ObjectId>", "<ideas ObjectId>", ...]
 }
 ```
@@ -573,10 +573,8 @@ sufficient for the current risk level. No database isolation needed yet.
 ## Deployment Reference
 
 ```bash
-# Provision Matrix user (one-time)
-cd mylab
-source ~/.secrets/LabProvision && source ~/.secrets/LabMatrix
-./bin/matrix-playbook.sh salty-matrix-config.yml
+# Provision Matrix user (one-time): solti-matrix-mgr matrix_config,
+# from your orchestrator's playbook
 
 # Deploy bot
 cd solti-matrix-bots

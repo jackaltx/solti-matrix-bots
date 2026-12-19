@@ -12,7 +12,7 @@ Full design documentation: [docs/card-capture.md](../../docs/card-capture.md)
 - MongoDB instance accessible via `BRAIN2_MONGODB_URI`
 - S3-compatible object storage (MinIO or equivalent) accessible via `S3_ENDPOINT_URL`
 - Matrix homeserver with a registered `@card-capture` user and `#CardCapture` room
-  (provisioned by `mylab/playbooks/matrix/card-capture-matrix-config.yml`)
+  (provisioned with solti-matrix-mgr `matrix_config`)
 
 ## Role Variables
 

@@ -17,8 +17,8 @@ question. A replay log captures every classification for tuning.
 
 | Field | Value |
 |-------|-------|
-| Matrix user | `@solti-brain2:jackaltx.com` |
-| Room | `#SecondBrain:jackaltx.com` |
+| Matrix user | `@solti-brain2:<domain>` |
+| Room | `#SecondBrain:<domain>` |
 | Secrets | `MATRIX_SOLTI_BRAIN2_TOKEN`, `ANTHROPIC_API_KEY`, `BRAIN2_MONGODB_URI` |
 | Dependencies | `matrix-nio`, `anthropic`, `pymongo` |
 | Requires | MongoDB running and reachable before deploy |

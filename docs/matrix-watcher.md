@@ -19,8 +19,8 @@ Primary use cases:
 
 | Field | Value |
 |-------|-------|
-| Matrix user | `@matrix-watcher:jackaltx.com` |
-| Room | `#solti-verify:jackaltx.com` |
+| Matrix user | `@matrix-watcher:<domain>` |
+| Room | `#solti-verify:<domain>` |
 | Secret | `MATRIX_SOLTI_MATRIX_WATCHER_TOKEN` |
 | Dependencies | `matrix-nio` only |
 
@@ -32,7 +32,7 @@ On startup, connects to the homeserver, joins the configured room, and registers
 for all Matrix event types. Each event is logged at INFO level:
 
 ```
-2026-07-02 17:29:08 | Room !FVP...:jackaltx.com handling event of type RoomMessageText
+2026-07-02 17:29:08 | Room !FVP...:<domain> handling event of type RoomMessageText
 ```
 
 That's it. No replies, no processing, no storage.
@@ -41,9 +41,9 @@ The startup banner shows connectivity status:
 
 ```
 Matrix Bot Starting (matrix-nio)
-  Homeserver: https://matrix-web.jackaltx.com
-  Bot User:   @matrix-watcher:jackaltx.com
-  Room:       #solti-verify:jackaltx.com
+  Homeserver: https://matrix.<domain>
+  Bot User:   @matrix-watcher:<domain>
+  Room:       #solti-verify:<domain>
   Protocol:   layered (L1=com.solti.event)
 ```
 
@@ -80,7 +80,7 @@ an empty token, causing authentication failure.
 ## Troubleshooting
 
 **Bot starts but no events appear**: Check room membership. The bot must be invited to
-`#solti-verify:jackaltx.com` and have accepted. Verify with:
+`#solti-verify:<domain>` and have accepted. Verify with:
 
 ```bash
 journalctl --user -u matrix-watcher | grep -i "join\|room"
