@@ -14,6 +14,11 @@ Environment Variables:
     ANTHROPIC_API_KEY          - Anthropic API key
     BRAIN2_MONGODB_URI         - MongoDB URI (with credentials)
     BRAIN2_MONGODB_DB          - Database name (default: second_brain)
+    MATRIX_ALLOWED_USERS       - Comma-separated user IDs allowed to use the bot ('*' = everyone)
+
+Startup, secrets, Matrix client and the run loop come from bot_common (the shared bot
+pattern). Running by hand: secrets come from the environment, or from the file named by
+BOT_SECRETS_FILE.
 """
 
 import asyncio
@@ -24,10 +29,9 @@ import re
 import sys
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 
 try:
-    from nio import AsyncClient, RoomMessage, MatrixRoom, SyncError
+    from nio import AsyncClient, RoomMessage, MatrixRoom
 except ImportError:
     print("Error: matrix-nio not installed", file=sys.stderr)
     sys.exit(1)
@@ -45,21 +49,15 @@ except ImportError:
     print("Error: pymongo not installed", file=sys.stderr)
     sys.exit(1)
 
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s | %(levelname)s | %(message)s',
-    stream=sys.stderr,
-    datefmt='%Y-%m-%d %H:%M:%S'
-)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'common'))
+import bot_common  # noqa: E402
+
+bot_common.setup_logging()
 logger = logging.getLogger(__name__)
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
-ALLOWED_USERS = [
-    u.strip()
-    for u in os.getenv('MATRIX_ALLOWED_USERS', '').split(',')
-    if u.strip()
-]
+ALLOWED_USERS = bot_common.allowed_users()
 
 CONFIDENCE_THRESHOLD = 0.6
 CLASSIFIER_MODEL = "claude-haiku-4-5-20251001"
@@ -138,30 +136,7 @@ def get_db():
 
 # ── Secrets ───────────────────────────────────────────────────────────────────
 
-def load_token():
-    token = os.getenv('MATRIX_SOLTI_BRAIN2_TOKEN')
-    if token:
-        return token
-    secrets_file = Path.home() / '.secrets/LabMatrix'
-    if secrets_file.exists():
-        for line in secrets_file.read_text().splitlines():
-            if line.startswith('export MATRIX_SOLTI_BRAIN2_TOKEN='):
-                return line.split('=', 1)[1].strip().strip('"\'')
-    logger.error("MATRIX_SOLTI_BRAIN2_TOKEN not found")
-    return None
-
-
-def load_api_key():
-    key = os.getenv('ANTHROPIC_API_KEY')
-    if key:
-        return key
-    secrets_file = Path.home() / '.secrets/LabMatrix'
-    if secrets_file.exists():
-        for line in secrets_file.read_text().splitlines():
-            if line.startswith('export ANTHROPIC_API_KEY='):
-                return line.split('=', 1)[1].strip().strip('"\'')
-    logger.error("ANTHROPIC_API_KEY not found")
-    return None
+TOKEN_ENV = "MATRIX_SOLTI_BRAIN2_TOKEN"
 
 
 # ── Classifier ────────────────────────────────────────────────────────────────
@@ -378,16 +353,7 @@ def format_unclassified_reply(result: dict, doc_id: str) -> str:
 # ── Matrix ────────────────────────────────────────────────────────────────────
 
 async def send_reply(room: MatrixRoom, message: str, client: AsyncClient):
-    if len(message) > MAX_OUTPUT_LENGTH:
-        message = message[:MAX_OUTPUT_LENGTH] + "\n\n⚠️ Response truncated."
-    try:
-        await client.room_send(
-            room_id=room.room_id,
-            message_type="m.room.message",
-            content={"msgtype": "m.text", "body": message}
-        )
-    except Exception as e:
-        logger.error(f"Failed to send reply: {e}")
+    await bot_common.send_text(client, room.room_id, message, max_len=MAX_OUTPUT_LENGTH)
 
 
 def extract_text(body: str, bot_mention: str) -> str:
@@ -409,7 +375,7 @@ async def message_callback(room: MatrixRoom, event: RoomMessage,
     if f"@{localpart}" not in event.body.lower():
         return
 
-    if event.sender not in ALLOWED_USERS:
+    if not bot_common.is_allowed(event.sender, ALLOWED_USERS):
         logger.warning(f"Unauthorized: {event.sender}")
         await send_reply(room, f"⚠️ Unauthorized user: {event.sender}", client)
         return
@@ -514,20 +480,10 @@ Anything else is classified and stored:
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 async def main():
-    homeserver_url = os.getenv('MATRIX_HOMESERVER_URL', '')
-    room_id        = os.getenv('MATRIX_ROOM_ID', '')
-    bot_user_id    = os.getenv('MATRIX_BOT_USER_ID', '')
-    if not homeserver_url or not room_id or not bot_user_id:
-        logger.error("MATRIX_HOMESERVER_URL, MATRIX_ROOM_ID, and MATRIX_BOT_USER_ID are required")
-        sys.exit(1)
+    cfg = bot_common.BotConfig.from_env()
 
-    token   = load_token()
-    api_key = load_api_key()
-
-    if not token:
-        logger.error("No Matrix token — cannot start")
-        sys.exit(1)
-
+    token   = bot_common.require_secret(TOKEN_ENV)
+    api_key = bot_common.load_secret('ANTHROPIC_API_KEY')
     if not api_key:
         logger.warning("No ANTHROPIC_API_KEY — classification disabled")
 
@@ -535,48 +491,26 @@ async def main():
     db = get_db()
 
     print("=" * 72)
-    print(f"Brain2 Bot")
-    print(f"  Homeserver : {homeserver_url}")
-    print(f"  Bot user   : {bot_user_id}")
-    print(f"  Room       : {room_id}")
+    print("Brain2 Bot")
+    print(f"  Homeserver : {cfg.homeserver_url}")
+    print(f"  Bot user   : {cfg.bot_user_id}")
+    print(f"  Room       : {cfg.room}")
     print(f"  MongoDB    : {'connected' if db is not None else 'UNAVAILABLE'}")
     print(f"  API key    : {'✓' if api_key else '✗ missing'}")
     print(f"  Threshold  : {CONFIDENCE_THRESHOLD:.0%}")
+    print(f"  Allowed    : {bot_common.describe_allowed(ALLOWED_USERS)}")
     print("=" * 72)
 
-    client = AsyncClient(homeserver_url, bot_user_id)
-    client.access_token = token
+    client = bot_common.new_client(cfg, token)
+    bot_user_id = cfg.bot_user_id
 
     async def _callback(room, event):
         await message_callback(room, event, client, bot_user_id, api_key)
 
     client.add_event_callback(_callback, RoomMessage)
 
-    try:
-        sync = await client.sync(timeout=30000)
-        if isinstance(sync, SyncError):
-            logger.error(f"Initial sync failed: {sync.message}")
-            return
-        logger.info("Initial sync complete")
-
-        room_resp = await client.room_resolve_alias(room_id)
-        if hasattr(room_resp, 'room_id'):
-            resolved = room_resp.room_id
-            join = await client.join(resolved)
-            if hasattr(join, 'room_id'):
-                logger.info(f"Joined {join.room_id}")
-
-        logger.info("Listening for @mentions…")
-        await client.sync_forever(timeout=30000, full_state=False)
-
-    except KeyboardInterrupt:
-        logger.info("Shutdown requested")
-    finally:
-        await client.close()
+    await bot_common.run_bot(client, cfg.room)
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        sys.exit(0)
+    bot_common.run(main)
