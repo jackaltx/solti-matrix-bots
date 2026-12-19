@@ -6,7 +6,7 @@
 #
 # Example:
 #   manage-bot.sh matrix-watcher prepare
-#   manage-bot.sh -h monitor11 claude-code-bot deploy
+#   manage-bot.sh -h bot-host1 claude-code-bot deploy
 #   manage-bot.sh -i inventory/remote.yml matrix-watcher deploy
 #   manage-bot.sh matrix-watcher remove
 
@@ -15,7 +15,7 @@ set -e
 
 # Configuration
 ANSIBLE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INVENTORY="${SOLTI_INVENTORY:-${ANSIBLE_DIR}/inventory/localhost.yml}"
+INVENTORY="${SOLTI_INVENTORY:-${ANSIBLE_DIR}/inventory/hosts}"
 TEMP_DIR="${ANSIBLE_DIR}/tmp"
 HOST=""
 YES_FLAG=false
@@ -74,7 +74,7 @@ usage() {
     echo "  $(basename "$0") matrix-watcher prepare"
     echo "  $(basename "$0") matrix-watcher deploy"
     echo "  $(basename "$0") claude-code-bot deploy"
-    echo "  $(basename "$0") -h monitor11 claude-code-bot deploy"
+    echo "  $(basename "$0") -h bot-host1 claude-code-bot deploy"
     echo "  $(basename "$0") matrix-watcher verify"
     echo "  $(basename "$0") matrix-watcher remove"
     echo "  DELETE_DATA=true $(basename "$0") matrix-watcher remove  # Delete bot data"

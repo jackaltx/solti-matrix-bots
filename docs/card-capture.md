@@ -180,7 +180,7 @@ source ~/.secrets/LabMatrix      # Matrix token, Anthropic key, S3 credentials
 ### Infrastructure
 
 **All services on localhost.**
-The bot, MongoDB, and MinIO all run on `firefly` (localhost). The Ansible role supports `-h
+The bot, MongoDB, and MinIO all run on the control node (localhost). The Ansible role supports `-h
 <host>` for remote deployment but this path has not been tested. A remote deployment would
 need the S3 endpoint and MongoDB URI updated to point to the appropriate hosts, and firewall
 rules to allow the bot to reach them.

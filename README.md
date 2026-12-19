@@ -6,18 +6,18 @@ A self-contained deployment tool for Matrix bots on Linux using Ansible and syst
 
 ## Current Development Status
 
-Active development is on **bot-test** (`192.168.101.81`). All five bots plus their
+The reference setup runs on one development VM. All five bots plus their
 dependencies (MongoDB and RustFS/S3) run on the same VM — this is intentional for
 development convenience, not a production topology.
 
 | Component | Host | Notes |
 |-----------|------|-------|
-| All 5 bots | bot-test | systemd user services |
-| MongoDB | bot-test | `localhost:27017` |
-| RustFS (S3) | bot-test | `localhost:9000`, bucket `salty-captures` |
+| All 5 bots | `<bot_host>` | systemd user services |
+| MongoDB | `<bot_host>` | `localhost:27017` |
+| RustFS (S3) | `<bot_host>` | `localhost:9000`, bucket `salty-captures` |
 
-`localhost.yml` inventory exists (targeting firefly) but bots there are installed and
-disabled — not active. bot-test is the working environment.
+`inventory/localhost.yml` targets the control node itself; for a VM, copy
+`inventory/matrix-bot1.yml.example` to `inventory/<host>.yml`.
 
 ---
 
@@ -136,7 +136,7 @@ matrix_allowed_users: "@user1:{{ domain }},@user2:{{ domain }}"
 
 > **Remote hosts**: `matrix_working_dir_default` is typically a local path. Override it
 > per host in your inventory file so the service `WorkingDirectory` resolves correctly
-> on the remote machine (e.g. `matrix_working_dir_default: "/home/jackaltx/matrix-bots"`).
+> on the remote machine (e.g. `matrix_working_dir_default: "/home/<user>/matrix-bots"`).
 
 `matrix_allowed_users` is a comma-separated list of Matrix user IDs permitted to interact
 with the bots. Users not in this list receive an unauthorized error.
@@ -247,7 +247,7 @@ solti-matrix-bots/
 ├── manage-bot.sh              # Dynamic playbook generator (entry point)
 ├── galaxy.yml                 # Collection metadata
 ├── inventory/
-│   ├── localhost.yml          # Named host registry (firefly = localhost)
+│   ├── localhost.yml          # Named host registry (the control node)
 │   └── group_vars/
 │       └── all.yml.example    # Configuration template (copy to all.yml)
 └── roles/
@@ -317,6 +317,28 @@ bot_properties:
 `_bot_base` reads this dict and handles venv creation, script deployment, service
 rendering, and systemd enable/start — the same way for every bot.
 
+### The bot pattern (`bot_common.py`)
+
+Every bot script starts, reads secrets, logs in and runs the same way, through
+`roles/_bot_base/files/bot_common.py`; the script itself holds only its handlers and its
+own storage. See [`roles/_bot_base/README.md`](roles/_bot_base/README.md#the-bot-pattern-files-bot_commonpy)
+for what a bot writes and what it gets, with a minimal example. Tests:
+`python3 -m unittest discover -s tests -v`.
+
+### Adding a new bot
+
+1. `roles/my_bot/defaults/main.yml`: `bot_properties` (and `vault_approle: true` with the
+   Vault path keys, if it reads secrets from Vault).
+2. `roles/my_bot/tasks/main.yml`: the state checks and delegation to `_bot_base`, copied
+   from an existing bot role.
+3. `roles/my_bot/files/my-bot.py`: start from the minimal bot in the `_bot_base` README;
+   add `VAULT_SECRETS`, the handlers, and any storage.
+4. `manage-bot.sh`: add the bot to `BOT_MAP` and `SUPPORTED_BOTS`.
+5. `inventory/localhost.yml` and your private inventory: a `my_bot_svc` group.
+6. `inventory/group_vars/all.yml.example`: its room setting.
+7. If it uses Vault: an AppRole for it (solti-docker `hashivault configure_bot_approle`) and
+   its secrets at the paths in `VAULT_SECRETS`.
+
 ---
 
 ## Security
@@ -355,11 +377,10 @@ nano inventory/group_vars/all.yml
 
 ### Remote host
 
-Before deploying to a remote VM, run the host prep playbook from `mylab`:
+Before deploying to a remote VM, run the host prep playbook:
 
 ```bash
-ansible-playbook -i inventory/<host>.yml \
-  ../mylab/playbooks/prep-bot-host.yml
+ansible-playbook -K -i inventory/<host>.yml playbooks/prepare-bot-host.yml
 ```
 
 This installs `python3-venv`, enables systemd linger (so services survive logout), and

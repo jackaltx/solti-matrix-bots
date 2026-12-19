@@ -84,17 +84,16 @@ To add a new bot, follow these steps:
 
 ---
 
-## 6. Remote VM Deployment (bot-test validated 2026-07-02)
+## 6. Remote VM Deployment (validated 2026-07-02)
 
 Deploying to a dedicated VM requires extra steps beyond the localhost flow.
 
 ### 6.1 Host Prep (one-time)
 
-Run the prep playbook from `mylab` before any bot deployment:
+Run the prep playbook before any bot deployment:
 
 ```bash
-ansible-playbook -i ../solti-matrix-bots/inventory/<host>.yml \
-  ../mylab/playbooks/prep-bot-host.yml
+ansible-playbook -K -i inventory/<host>.yml playbooks/prepare-bot-host.yml
 ```
 
 This installs `python3-venv`, enables **systemd linger** (so user services survive
@@ -140,11 +139,11 @@ Remote host inventories need two critical overrides that are often missed:
 
 ```yaml
 hosts:
-  bot-test:
-    ansible_host: "192.168.101.81"
-    ansible_user: jackaltx
+  <host>:
+    ansible_host: "<host address>"
+    ansible_user: <user>
     # WorkingDirectory must exist on the REMOTE host, not the control node
-    matrix_working_dir_default: "/home/jackaltx/matrix-bots"
+    matrix_working_dir_default: "/home/<user>/matrix-bots"
     # S3 endpoint on the same host
     s3_endpoint_url: "http://localhost:9000"
     s3_bucket: "salty-captures"
@@ -179,8 +178,8 @@ export S3_ACCESS_KEY=<key> S3_SECRET_KEY=<secret>
 
 cd solti-matrix-bots
 for bot in matrix-watcher claude-code-bot brain2-bot card-capture-bot salty-bot; do
-  ./manage-bot.sh -y -h bot-test -i inventory/bot-test.yml $bot prepare
-  ./manage-bot.sh -y -h bot-test -i inventory/bot-test.yml $bot deploy
+  ./manage-bot.sh -y -h <host> -i inventory/<host>.yml $bot prepare
+  ./manage-bot.sh -y -h <host> -i inventory/<host>.yml $bot deploy
 done
 ```
 

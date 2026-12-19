@@ -18,10 +18,13 @@ Usage:
     ./bin/matrix-bot-nio.py
 
 Environment Variables:
-    MATRIX_ACCESS_TOKEN - Bot or user access token (or reads from data/matrix-logger-token.txt)
+    MATRIX_SOLTI_MATRIX_WATCHER_TOKEN - Bot access token (required; by hand, also read
+                                        from the file named by BOT_SECRETS_FILE)
     MATRIX_HOMESERVER_URL - Homeserver URL (required)
     MATRIX_ROOM_ID - Room ID or alias (required)
     MATRIX_BOT_USER_ID - Bot's Matrix user ID (required)
+
+Startup, the Matrix client and the run loop come from bot_common (the shared bot pattern).
 
 Requirements:
     pip install matrix-nio
@@ -32,14 +35,18 @@ import json
 import os
 import sys
 from datetime import datetime
-from pathlib import Path
 
 try:
-    from nio import AsyncClient, RoomMessageText, RoomMessage, MatrixRoom, LoginError, SyncError
+    from nio import AsyncClient, RoomMessageText, RoomMessage, MatrixRoom
 except ImportError:
     print("Error: matrix-nio not installed", file=sys.stderr)
     print("Install with: pip install matrix-nio", file=sys.stderr)
     sys.exit(1)
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'common'))
+import bot_common  # noqa: E402
+
+bot_common.setup_logging()
 
 # Custom msgtype for SOLTI machine events (Layer 1)
 SOLTI_MSGTYPE = "com.solti.event"
@@ -100,18 +107,7 @@ event_stats = {
 }
 
 
-def load_token():
-    """Get access token from env var or file."""
-    token = os.getenv('MATRIX_SOLTI_MATRIX_WATCHER_TOKEN')
-    if token:
-        return token
-
-    token_file = Path(__file__).parent.parent / 'data' / 'matrix-watcher-token.txt'
-    if token_file.exists():
-        return token_file.read_text().strip()
-
-    print(f"Error: Token not found. Set MATRIX_SOLTI_MATRIX_WATCHER_TOKEN or create {token_file}", file=sys.stderr)
-    sys.exit(1)
+TOKEN_ENV = "MATRIX_SOLTI_MATRIX_WATCHER_TOKEN"
 
 
 def format_timestamp():
@@ -419,24 +415,18 @@ async def message_callback(room: MatrixRoom, event: RoomMessage, client: AsyncCl
 
 async def main():
     """Main async bot loop."""
-    homeserver_url = os.getenv('MATRIX_HOMESERVER_URL', '')
-    room_id = os.getenv('MATRIX_ROOM_ID', '')
-    bot_user_id = os.getenv('MATRIX_BOT_USER_ID', '')
-    if not homeserver_url or not room_id or not bot_user_id:
-        print("Error: MATRIX_HOMESERVER_URL, MATRIX_ROOM_ID, and MATRIX_BOT_USER_ID are required", file=sys.stderr)
-        sys.exit(1)
-    token = load_token()
+    cfg = bot_common.BotConfig.from_env()
+    token = bot_common.require_secret(TOKEN_ENV)
 
     print("=" * 80)
     print(f"{format_timestamp()} | Matrix Bot Starting (matrix-nio)")
-    print(f"  Homeserver: {homeserver_url}")
-    print(f"  Bot User:   {bot_user_id}")
-    print(f"  Room:       {room_id}")
+    print(f"  Homeserver: {cfg.homeserver_url}")
+    print(f"  Bot User:   {cfg.bot_user_id}")
+    print(f"  Room:       {cfg.room}")
     print(f"  Protocol:   layered (L1={SOLTI_MSGTYPE})")
     print("=" * 80)
 
-    client = AsyncClient(homeserver_url, bot_user_id)
-    client.access_token = token
+    client = bot_common.new_client(cfg, token)
 
     # Wrap callback to pass client reference
     async def _callback(room, event):
@@ -445,47 +435,8 @@ async def main():
     client.add_event_callback(_callback, RoomMessage)
 
     try:
-        print(f"{format_timestamp()} | Performing initial sync...")
-        sync_response = await client.sync(timeout=30000)
-
-        if isinstance(sync_response, SyncError):
-            print(f"Error: Sync failed: {sync_response.message}", file=sys.stderr)
-            await client.close()
-            return
-
-        if sync_response.rooms:
-            print(f"{format_timestamp()} | Initial sync complete")
-
-        if room_id.startswith('#'):
-            print(f"{format_timestamp()} | Resolving room alias...")
-            resolve_response = await client.room_resolve_alias(room_id)
-            if resolve_response.room_id:
-                resolved_room_id = resolve_response.room_id
-                print(f"  Resolved:   {resolved_room_id}")
-            else:
-                print(f"Error: Failed to resolve room alias {room_id}", file=sys.stderr)
-                await client.close()
-                return
-        else:
-            resolved_room_id = room_id
-
-        join_response = await client.join(resolved_room_id)
-        if hasattr(join_response, 'room_id'):
-            print(f"{format_timestamp()} | Joined room: {join_response.room_id}")
-
-        print(f"{format_timestamp()} | Listening for SOLTI events...")
-        print(f"  Press Ctrl+C to stop")
-        print("=" * 80)
-
-        await client.sync_forever(timeout=30000, full_state=False)
-
-    except KeyboardInterrupt:
-        print("\n\nShutdown requested. Exiting gracefully...")
-    except Exception as e:
-        print(f"\nError: {e}", file=sys.stderr)
+        await bot_common.run_bot(client, cfg.room)
     finally:
-        await client.close()
-
         print("\n" + "=" * 80)
         print(f"{format_timestamp()} | Bot stopped")
         print(f"  Total com.solti.event:  {event_stats['total']}")
@@ -498,7 +449,4 @@ async def main():
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        pass
+    bot_common.run(main)

@@ -3,17 +3,15 @@
 # Used by manage-bot.sh
 #
 # Pattern mirrors solti-containers: named host registry + capability groups
-# - Top level 'mylab' group = central host registry
+# - Top level 'bot_hosts' group = central host registry
 # - Children groups = bot capability groups ({bot}_svc)
-# - Default host: firefly (localhost) — override with -h for remote deployment
-
-# SMELL all dormant!! Aug 2026  use bot-test
+# - Default host: localhost (the control node) — override with -h for remote deployment
 
 all:
   children:
-    mylab:
+    bot_hosts:
       hosts:
-        firefly:
+        localhost:
           ansible_host: "localhost"
           ansible_connection: local
           ansible_user: "{{ lookup('env', 'USER') }}"
@@ -22,24 +20,24 @@ all:
         # matrix-watcher bot deployment group
         matrix_watcher_svc:
           hosts:
-            firefly:
+            localhost:
 
         # claude-code-bot deployment group
         claude_code_bot_svc:
           hosts:
-            firefly:
+            localhost:
 
         # brain2-bot deployment group
         brain2_bot_svc:
           hosts:
-            firefly:
+            localhost:
 
         # card-capture-bot deployment group
         card_capture_bot_svc:
           hosts:
-            firefly:
+            localhost:
 
         # salty-bot deployment group
         salty_bot_svc:
           hosts:
-            firefly:
+            localhost:

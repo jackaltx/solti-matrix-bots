@@ -4,7 +4,8 @@
 # by solti-docker/roles/hashivault/tasks/configure_bot_approle.yml.
 #
 # Requires in group_vars/all.yml:
-#   vault_approle_host: "dockarr"   # inventory_hostname of the Vault server
+#   vault_approle_host: "<vault_host>"   # inventory_hostname of the Vault server
+#   vault_matrix_host / vault_anthropic_host  # Vault path keys the bot's secrets live under
 #
 # File convention (controller side):
 #   <vault_approle_secrets_dir>/<vault_approle_host>-<bot>-role-id.txt
@@ -19,6 +20,19 @@
     that: vault_approle_host | length > 0
     fail_msg: "vault_approle_host must be set in group_vars/all.yml to the Vault server's inventory_hostname"
 
+- name: Verify the Vault path keys this bot uses are set
+  ansible.builtin.assert:
+    that:
+      - bot_properties[item] is not defined or bot_properties[item] | length > 0
+    fail_msg: >-
+      {{ item }} is empty for {{ bot_properties.root }}. Set it in the inventory
+      (group_vars/all.yml): it names the host key its secrets live under in Vault.
+    quiet: true
+  loop:
+    - vault_bot_host
+    - vault_matrix_host
+    - vault_anthropic_host
+
 - name: Check role-id file exists on controller
   delegate_to: localhost
   become: false
@@ -30,7 +44,7 @@
   ansible.builtin.fail:
     msg: >
       role-id not found at {{ vault_approle_secrets_dir }}/{{ vault_approle_host }}-{{ bot_properties.root }}-role-id.txt.
-      Run: ./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault configure_bot_approle
+      Run (solti-docker): ./svc-manage.sh -i inventory/hosts/{{ vault_approle_host }}.yml hashivault configure_bot_approle
   when: not role_id_stat.stat.exists
 
 - name: Check secret-id file exists on controller
@@ -44,7 +58,7 @@
   ansible.builtin.fail:
     msg: >
       secret-id not found at {{ vault_approle_secrets_dir }}/{{ vault_approle_host }}-{{ bot_properties.root }}-secret-id.txt.
-      Run: ./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault configure_bot_approle
+      Run (solti-docker): ./svc-manage.sh -i inventory/hosts/{{ vault_approle_host }}.yml hashivault configure_bot_approle
   when: not secret_id_stat.stat.exists
 
 - name: Read role-id from controller
