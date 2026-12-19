@@ -107,13 +107,32 @@ jobs:
             echo "No playbooks directory found, skipping syntax check"
           fi
 
+  python-tests:
+    name: bot_common unit tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Compile bot scripts
+        run: python -m py_compile roles/*/files/*.py
+
+      - name: Run unit tests (stdlib only)
+        run: python -m unittest discover -s tests -v
+
   notify-matrix:
     name: Notify Matrix
-    needs: [yaml-lint, markdown-lint, ansible-lint, syntax-check]
+    needs: [yaml-lint, markdown-lint, ansible-lint, syntax-check, python-tests]
     if: always()
     uses: jackaltx/solti-matrix-mgr/.github/workflows/notify-matrix.yml@main
     with:
-      status: "${{ needs.yaml-lint.result }}/${{ needs.markdown-lint.result }}/${{ needs.ansible-lint.result }}/${{ needs.syntax-check.result }}"
+      status: "${{ needs.yaml-lint.result }}/${{ needs.markdown-lint.result }}/${{ needs.ansible-lint.result }}/${{ needs.syntax-check.result }}/${{ needs.python-tests.result }}"
       failed: ${{ contains(needs.*.result, 'failure') }}
       cancelled: ${{ contains(needs.*.result, 'cancelled') }}
     secrets:
