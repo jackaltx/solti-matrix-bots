@@ -13,6 +13,10 @@ All notable changes to this collection will be documented here.
 - `tests/test_bot_common.py` (stdlib unittest, fake Vault and homeserver) and a CI job
 - Inventory vars `vault_matrix_host`, `vault_anthropic_host`; the unit now sets
   `VAULT_ANTHROPIC_HOST`
+- `_bot_base` deploy stops before changing the host when a non-Vault bot's secret is unset
+  in the deploy shell (an unset one used to render empty and overwrite the working value);
+  override with `-e bot_allow_empty_secrets=true`
+- brain2 answers real Matrix mentions (`m.mentions`) as well as `@localpart` typed as text
 
 ### Changed
 - salty-bot, card-capture-bot, brain2-bot and matrix-watcher start, read secrets, log in

@@ -15,6 +15,10 @@ real_user_dir: "{{ ansible_facts['env']['HOME'] }}"
 vault_approle_host: ""
 vault_approle_secrets_dir: "{{ lookup('env', 'HOME') }}/.secrets/vault-secrets"
 
+# Deploy stops when a non-Vault bot's secret is unset in the deploy shell (present.yml).
+# Set true only to deploy on purpose with empty secrets (e.g. a local dry run).
+bot_allow_empty_secrets: false
+
 # vault_addr is injected into the systemd service when bot_properties.vault_approle is true.
 # Defaults to VAULT_ADDR env var (set by source ~/.secrets/LabProvision at deploy time).
 vault_addr: "{{ lookup('env', 'VAULT_ADDR') | default('') }}"

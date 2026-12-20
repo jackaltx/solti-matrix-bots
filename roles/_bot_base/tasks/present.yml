@@ -2,6 +2,34 @@
 # _bot_base: present.yml
 # Deploy bot service (idempotent)
 
+# Non-Vault bots get their secrets baked into the unit from the deploy shell's
+# environment. An unset variable renders as an empty value and overwrites the working
+# one, so stop before anything on the host changes. Only names are collected, never values.
+# Escape hatch: -e bot_allow_empty_secrets=true
+- name: Reset missing-secret list
+  ansible.builtin.set_fact:
+    _bot_missing_secrets: []
+
+- name: Find bot secrets missing from the deploy environment
+  ansible.builtin.set_fact:
+    _bot_missing_secrets: "{{ _bot_missing_secrets + [item] }}"
+  loop: "{{ bot_properties.secrets | default([]) }}"
+  when:
+    - not (bot_properties.vault_approle | default(false) | bool)
+    - lookup('env', item) | length == 0
+
+- name: Check bot secrets are set in the deploy environment
+  ansible.builtin.assert:
+    that: _bot_missing_secrets | length == 0
+    fail_msg: >-
+      {{ bot_properties.root }}: not set in the deploy shell:
+      {{ _bot_missing_secrets | join(', ') }}. Export them and rerun;
+      nothing on the host was changed.
+    quiet: true
+  when:
+    - not (bot_properties.vault_approle | default(false) | bool)
+    - not (bot_allow_empty_secrets | bool)
+
 - name: Install bot requirements in shared venv
   ansible.builtin.pip:
     name: "{{ bot_properties.requirements }}"
