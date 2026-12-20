@@ -249,8 +249,8 @@ if ! is_action_supported "$ACTION"; then
 fi
 
 # Check inventory exists
-if [[ ! -f "$INVENTORY" ]]; then
-    echo "Error: Inventory file not found: $INVENTORY"
+if [[ ! -e "$INVENTORY" ]]; then   # a file or a directory (inventory/hosts is one)
+    echo "Error: Inventory not found: $INVENTORY"
     exit 1
 fi
 
