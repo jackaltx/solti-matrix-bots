@@ -45,6 +45,9 @@ Environment="{{ secret_name }}={{ lookup('env', secret_name) }}"
 # Restart policy
 Restart={{ bot_properties.restart_policy }}
 RestartSec={{ bot_properties.restart_sec | default(30) }}
+# 78 = a credential was refused (bot_common.EXIT_AUTH): restarting can't fix it, and
+# retrying a refused Vault login trips Vault's user lockout. Fix it, then start the unit.
+RestartPreventExitStatus=78
 
 # Logging (journald)
 StandardOutput=journal

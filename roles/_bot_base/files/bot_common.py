@@ -80,6 +80,21 @@ class BotStartupError(RuntimeError):
     """A configuration or credential problem that stops the bot before it listens."""
 
 
+class CredentialRefused(RuntimeError):
+    """Vault or the homeserver answered and said no (HTTP 400/401/403) — not an outage."""
+
+
+class BotAuthError(BotStartupError):
+    """
+    A credential was refused. Restarting can't fix it, and retrying a refused login every
+    few seconds trips Vault's user lockout, so run() exits EXIT_AUTH and the unit's
+    RestartPreventExitStatus stops systemd from restarting.
+    """
+
+
+EXIT_AUTH = 78   # EX_CONFIG; bot.service.j2 sets RestartPreventExitStatus=78
+
+
 LOG_FORMAT = '%(asctime)s | %(levelname)s | %(message)s'
 
 
@@ -92,11 +107,15 @@ def setup_logging(level: int = logging.INFO) -> None:
 def run(main) -> None:
     """
     Run a bot's async main(). A BotStartupError ends it with one clear log line and exit 1,
-    so systemd's Restart=on-failure applies; Ctrl-C exits 0.
+    so systemd's Restart=on-failure applies; a BotAuthError exits EXIT_AUTH, which the unit
+    does not restart; Ctrl-C exits 0.
     """
     import asyncio
     try:
         asyncio.run(main())
+    except BotAuthError as e:
+        logger.error(f"Startup failed, credentials refused (not restarting): {e}")
+        sys.exit(EXIT_AUTH)
     except BotStartupError as e:
         logger.error(f"Startup failed: {e}")
         sys.exit(1)
@@ -212,7 +231,8 @@ def vault_approle_auth(
     except urllib.error.HTTPError as e:
         detail = e.read().decode()
         e.close()
-        raise RuntimeError(f"Vault AppRole login failed ({e.code}): {detail}") from e
+        cls = CredentialRefused if e.code in (400, 401, 403) else RuntimeError
+        raise cls(f"Vault AppRole login failed ({e.code}): {detail}") from e
 
 
 def vault_kv_read(vault_token: str, kv_path: str, vault_addr: str | None = None) -> dict:
@@ -291,6 +311,8 @@ def load_vault_secrets(spec, vault_token: str | None = None) -> str:
     if vault_token is None:
         try:
             vault_token = vault_approle_auth()
+        except CredentialRefused as e:
+            raise BotAuthError(f"Vault AppRole login refused: {e}") from e
         except Exception as e:
             raise BotStartupError(f"Vault AppRole login failed: {e}") from e
     for template, fields in spec:
@@ -324,6 +346,8 @@ def load_vault_credentials(cfg: BotConfig, spec, token_env: str) -> dict:
         session = matrix_session(cfg.homeserver_url, cfg.bot_user_id, password,
                                  state_file(MATRIX_SESSION_FILE),
                                  device_name=os.getenv('VAULT_BOT_NAME') or cfg.localpart)
+    except CredentialRefused as e:
+        raise BotAuthError(f"Matrix login refused for {cfg.bot_user_id}: {e}") from e
     except Exception as e:
         raise BotStartupError(f"Matrix login failed for {cfg.bot_user_id}: {e}") from e
     os.environ[token_env] = session['access_token']
@@ -364,7 +388,8 @@ def matrix_password_login(homeserver_url: str, user_id: str, password: str,
     except urllib.error.HTTPError as e:
         detail = e.read().decode()
         e.close()
-        raise RuntimeError(f"Matrix login failed ({e.code}): {detail}") from e
+        cls = CredentialRefused if e.code in (400, 401, 403) else RuntimeError
+        raise cls(f"Matrix login failed ({e.code}): {detail}") from e
     logger.info(f"Matrix login successful for {user_id} (device {body.get('device_id')})")
     return body
 

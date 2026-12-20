@@ -24,6 +24,10 @@ All notable changes to this collection will be documented here.
   with one line naming the pip package (replaces each bot's try/except ImportError blocks)
 
 ### Changed
+- A refused credential (Vault AppRole login or Matrix password login answering 400/401/403)
+  exits 78 (`bot_common.EXIT_AUTH`, `BotAuthError`) and the unit sets
+  `RestartPreventExitStatus=78`: no retry loop that trips Vault's user lockout. Vault or the
+  homeserver being down still exits 1 and restarts
 - card-capture commands are the first word, no slash (voice-friendly): `note [text]` (was
   `/commit`), `rescan` (was `/reextract`), `discard`, `pending`, `event <name>` (2h; the
   trailing hours number is gone), `event clear`, `status`, `help`; `save` and `commit` also

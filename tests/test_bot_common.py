@@ -139,6 +139,15 @@ class TestBotConfig(EnvTestCase):
         self.assertIn("bad config", logs.output[0])
 
 
+    def test_run_exits_78_on_refused_credentials(self):
+        async def main():
+            raise bot_common.BotAuthError("refused")
+        with self.assertLogs("bot_common", "ERROR") as logs, self.assertRaises(SystemExit) as ctx:
+            bot_common.run(main)
+        self.assertEqual(ctx.exception.code, bot_common.EXIT_AUTH)
+        self.assertIn("not restarting", logs.output[0])
+
+
 # ── Secrets ──────────────────────────────────────────────────────────────────────
 
 class TestSecrets(EnvTestCase):
@@ -248,6 +257,25 @@ class TestVault(EnvTestCase):
             bot_common.load_vault_secrets([])
         self.assertIn("AppRole", str(ctx.exception))
 
+    def test_refused_approle_is_an_auth_error(self):
+        (self.dir / "sid").write_text("wrong")
+        with self.assertRaises(bot_common.BotAuthError):
+            bot_common.load_vault_secrets([])
+
+    def test_vault_down_is_not_an_auth_error(self):
+        os.environ["VAULT_ADDR"] = "http://127.0.0.1:1"      # nothing listens: an outage
+        with self.assertRaises(bot_common.BotStartupError) as ctx:
+            bot_common.load_vault_secrets([])
+        self.assertNotIsInstance(ctx.exception, bot_common.BotAuthError)
+
+    def test_refused_matrix_password_is_an_auth_error(self):
+        self.srv.kv["infrastructure/hs1/synapse/bots/bot"] = {"password": "wrong"}
+        self.srv.passwords["@bot:d"] = "right"
+        cfg = bot_common.BotConfig(self.srv.url, "#r:d", "@bot:d")
+        with mock.patch.object(bot_common, "state_file", return_value=str(self.dir / "s.json")), \
+                self.assertRaises(bot_common.BotAuthError):
+            bot_common.load_vault_credentials(cfg, [], "TOK")
+
     def test_load_vault_credentials_saves_one_device(self):
         self.srv.kv["infrastructure/ai1/anthropic"] = {"api_key": "key"}
         self.srv.kv["infrastructure/hs1/synapse/bots/my-bot"] = {"password": "pw"}
@@ -316,7 +344,7 @@ class TestMatrixSession(EnvTestCase):
         self.assertEqual(self.session()["device_id"], "DEVICE1")
 
     def test_wrong_password_raises(self):
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises(bot_common.CredentialRefused):
             bot_common.matrix_session(self.srv.url, "@bot:d", "nope", self.file)
 
 
