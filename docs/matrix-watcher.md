@@ -19,7 +19,7 @@ Primary use cases:
 
 | Field | Value |
 |-------|-------|
-| Matrix user | `@matrix-watcher:<domain>` |
+| Matrix user | `@solti-matrix-watcher:<domain>` |
 | Room | `#solti-verify:<domain>` |
 | Secret | `MATRIX_SOLTI_MATRIX_WATCHER_TOKEN` |
 | Dependencies | `matrix-nio` only |
@@ -42,7 +42,7 @@ The startup banner shows connectivity status:
 ```
 Matrix Bot Starting (matrix-nio)
   Homeserver: https://matrix.<domain>
-  Bot User:   @matrix-watcher:<domain>
+  Bot User:   @solti-matrix-watcher:<domain>
   Room:       #solti-verify:<domain>
   Protocol:   layered (L1=com.solti.event)
 ```

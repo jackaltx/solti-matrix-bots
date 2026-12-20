@@ -24,6 +24,10 @@ All notable changes to this collection will be documented here.
   with one line naming the pip package (replaces each bot's try/except ImportError blocks)
 
 ### Changed
+- brain2 runs in Vault mode (AppRole `brain2-bot`): MongoDB URI and Anthropic key from Vault,
+  Matrix password login on one saved device; no secrets baked from the deploy shell
+- matrix-watcher's `MATRIX_BOT_USER_ID` is `@solti-matrix-watcher`, the account its token
+  belongs to (was `@matrix-watcher`)
 - A refused credential (Vault AppRole login or Matrix password login answering 400/401/403)
   exits 78 (`bot_common.EXIT_AUTH`, `BotAuthError`) and the unit sets
   `RestartPreventExitStatus=78`: no retry loop that trips Vault's user lockout. Vault or the

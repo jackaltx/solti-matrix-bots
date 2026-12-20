@@ -36,7 +36,7 @@ bot_properties:
   environment:
     MATRIX_HOMESERVER_URL: "{{ matrix_homeserver_url }}"
     MATRIX_ROOM_ID: "{{ matrix_watcher_room }}"
-    MATRIX_BOT_USER_ID: "@matrix-watcher:{{ domain }}"
+    MATRIX_BOT_USER_ID: "@solti-matrix-watcher:{{ domain }}"
 
   # Secrets: resolved from shell environment at deploy time (source ~/.secrets/LabMatrix before running manage-bot.sh)
   secrets:

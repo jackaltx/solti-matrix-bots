@@ -6,8 +6,12 @@ Classifies @mentions into MongoDB collections using Claude API.
 Confidence >= 0.6 → store in collection + replay_log + reply summary.
 Confidence  < 0.6 → store in unclassified + replay_log + ask follow-up.
 
+Vault mode (VAULT_ROLE_ID_FILE set by the role, the default): the MongoDB URI and the
+Anthropic key come from Vault (VAULT_SECRETS below) and the Matrix token from a password
+login on one saved device. Otherwise these come from the environment:
+
 Environment Variables:
-    MATRIX_SOLTI_BRAIN2_TOKEN  - Bot access token
+    MATRIX_SOLTI_BRAIN2_TOKEN  - Bot access token (env mode only)
     MATRIX_HOMESERVER_URL      - Homeserver URL
     MATRIX_ROOM_ID             - Room ID or alias
     MATRIX_BOT_USER_ID         - Bot Matrix user ID
@@ -123,6 +127,12 @@ def get_db():
 
 # ── Secrets ───────────────────────────────────────────────────────────────────
 
+# Vault mode (VAULT_ROLE_ID_FILE set by the role): these paths fill these env vars at
+# startup, and the Matrix token comes from a password login on one saved device.
+VAULT_SECRETS = [
+    ("runtime/{bot_host}/{bot_name}/mongodb",     {"uri": "BRAIN2_MONGODB_URI"}),
+    ("infrastructure/{anthropic_host}/anthropic", {"api_key": "ANTHROPIC_API_KEY"}),
+]
 TOKEN_ENV = "MATRIX_SOLTI_BRAIN2_TOKEN"
 
 
@@ -480,6 +490,10 @@ Anything else is classified and stored:
 async def main():
     cfg = bot_common.BotConfig.from_env()
 
+    device_id = None
+    if bot_common.vault_mode():
+        device_id = bot_common.load_vault_credentials(cfg, VAULT_SECRETS, TOKEN_ENV)["device_id"]
+
     token   = bot_common.require_secret(TOKEN_ENV)
     api_key = bot_common.load_secret('ANTHROPIC_API_KEY')
     if not api_key:
@@ -499,7 +513,7 @@ async def main():
     print(f"  Allowed    : {bot_common.describe_allowed(ALLOWED_USERS)}")
     print("=" * 72)
 
-    client = bot_common.new_client(cfg, token)
+    client = bot_common.new_client(cfg, token, device_id)
     bot_user_id = cfg.bot_user_id
 
     async def _callback(room, event):
