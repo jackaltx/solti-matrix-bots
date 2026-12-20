@@ -32,14 +32,14 @@ Run Claude Sonnet vision extraction
         ↓
 Write to MongoDB inbox collection (status: pending)
         ↓
-Reply with extracted fields + /commit hint
+Reply with extracted fields + `note` hint
 
 --- user reviews reply ---
 
-/reextract    → re-run vision on stored S3 image, update inbox record
-/commit [note]→ move inbox record to people collection
-/discard      → mark inbox record discarded (S3 image retained for audit)
-/pending      → show all cards waiting across all senders
+rescan        → re-run vision on stored S3 image, update inbox record
+note [text]   → move inbox record to people collection, text as its note
+discard       → mark inbox record discarded (S3 image retained for audit)
+pending       → show all cards waiting across all senders
 ```
 
 ### Key Design Decisions
@@ -55,7 +55,7 @@ collection contains only records the user has explicitly reviewed and committed.
 extractions go to inbox the same as high-confidence ones — the user decides, not the confidence
 score.
 
-**Last-pending is per-sender, DB-derived.** `/commit`, `/reextract`, and `/discard` always
+**Last-pending is per-sender, DB-derived.** `note`, `rescan`, and `discard` always
 operate on the most recent pending card for the sending user. This is looked up from MongoDB
 on every command — no in-memory state — so it survives bot restarts and works correctly when
 multiple users are capturing simultaneously.
@@ -110,8 +110,8 @@ fails the MongoDB write never happens. The extension is derived from the actual 
 {
   "card_image_bucket": "card-captures",
   "card_image_key":    "2026/05/<objectid>.jpg",
-  "meet_note":         "optional note from /commit",
-  "event_name":        "captured at scan time from /event context",
+  "meet_note":         "optional text from note",
+  "event_name":        "captured at scan time from the event context",
   "source":            "card-capture"
 }
 ```
@@ -120,18 +120,23 @@ fails the MongoDB write never happens. The extension is derived from the actual 
 
 ## Bot Commands
 
+The command is the first word of a message, with no slash (changed 2026-12-20 for voice
+input). Case and trailing punctuation are ignored; plain chat is ignored. A message still
+starting with an old `/command` gets a one-line hint with the new word. A message that isn't a
+command, sent while the sender has a card pending, gets a short reminder of the commands.
+
 | Command | Action |
 |---|---|
-| _(drop image)_ | Extract → inbox → reply with fields + `/commit` hint |
-| `/commit [note]` | Move last pending card to `people`; note stored as `meet_note` |
-| `/reextract` | Re-fetch image from S3, re-run vision, update inbox record |
-| `/discard` | Mark inbox record discarded; S3 image kept for audit |
-| `/pending` | Show all pending cards across all senders |
-| `/event <name> [hours]` | Tag subsequent scans with an event name (default 4h TTL) |
-| `/event` | Show current event and time remaining |
-| `/event clear` | Clear current event |
-| `/status` | MongoDB + S3 connection health + session stats |
-| `/help` | Command list |
+| _(drop image)_ | Extract → inbox → reply with fields + `note` hint |
+| `note [text]` | Move last pending card to `people`; text stored as `meet_note` (was `/commit`; `save` and `commit` work too) |
+| `rescan` | Re-fetch image from S3, re-run vision, update inbox record (was `/reextract`) |
+| `discard` | Mark inbox record discarded; S3 image kept for audit |
+| `pending` | Show all pending cards across all senders |
+| `event <name>` | Tag new scans with the rest of the text as event name, for 2h or until a new event or `event clear` |
+| `event` | Show current event and time remaining |
+| `event clear` | Clear current event |
+| `status` | MongoDB + S3 connection health + session stats |
+| `help` | Command list |
 
 ### Reply format (capture)
 
@@ -140,7 +145,7 @@ fails the MongoDB write never happens. The extension is derived from the actual 
   email: sarah@acme.com  |  phone: +1-555-0123
   confidence: 95%  |  image saved
 
-/commit  to save  ·  /reextract  if fields are wrong
+note <text>  to save  ·  rescan  if fields are wrong  ·  discard
 ```
 
 ---
@@ -180,7 +185,7 @@ source ~/.secrets/LabMatrix      # Matrix token, Anthropic key, S3 credentials
 ### Infrastructure
 
 **All services on localhost.**
-The bot, MongoDB, and MinIO all run on `firefly` (localhost). The Ansible role supports `-h
+The bot, MongoDB, and MinIO all run on the control node (localhost). The Ansible role supports `-h
 <host>` for remote deployment but this path has not been tested. A remote deployment would
 need the S3 endpoint and MongoDB URI updated to point to the appropriate hosts, and firewall
 rules to allow the bot to reach them.
@@ -199,20 +204,20 @@ automatically.
 
 **No inbox TTL or bulk cleanup.**
 Pending records accumulate indefinitely. If a user captures cards and never commits or
-discards them, inbox grows without bound. There is no `/discard-all`, no expiry, and no
+discards them, inbox grows without bound. There is no discard-all, no expiry, and no
 admin tooling to bulk-clean the inbox.
 
 **No per-record addressing from Matrix.**
-`/commit`, `/reextract`, and `/discard` always operate on the *last* pending card for the
+`note`, `rescan`, and `discard` always operate on the *last* pending card for the
 sender. There is no way to select a specific inbox record by ID from the Matrix room. To
 act on an older pending record you must commit or discard the newer ones first.
 
-**No `/update` command.**
+**No `update` command.**
 Once a card is committed to `people` there is no bot command to patch it. Corrections
 require direct MongoDB access.
 
 **No re-extraction of committed records.**
-`/reextract` only works on pending inbox records. The S3 image is retained after commit,
+`rescan` only works on pending inbox records. The S3 image is retained after commit,
 making bulk re-extraction with an improved prompt feasible as a script, but there is no
 bot command or Ansible task for it.
 
@@ -227,8 +232,20 @@ before any record is written.
 - Web viewer: query inbox/people where `source: card-capture`, render image from S3
 - vCard export: iterate `people` collection, write `.vcf` per record
 - Bulk re-extraction script for prompt improvements
-- `/update <id> <field> <value>` command to patch committed records
+- `update <id> <field> <value>` command to patch committed records
 - Remote deployment validation
+
+**Agent work (user's direction, 2026-12-20):**
+
+1. **Agent-inserted cards as a test.** Use card-capture to test an agent inserting a card
+   and storing it in the database: the agent posts a card image (or structured card data)
+   into the room, and the test checks that the inbox record, the S3 image and, after
+   `note`, the `people` record are all written correctly. A message-in / record-out system
+   test of the kind solti-builder recipes run.
+2. **Interface to a local agent contact-management system.** Card-capture as the front
+   door for a local agent that manages contacts: captured and committed cards flow to that
+   agent (and its answers or lookups come back to the room), rather than `people` being
+   the end of the line.
 
 **External system integration** — the `people` collection is the natural source for
 pushing contacts outward. The `meet_note`, `event_name`, and linked `ideas` (from

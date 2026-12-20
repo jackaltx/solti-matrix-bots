@@ -21,26 +21,26 @@ This creates:
 Ansible now finds `jackaltx.solti_matrix_bots` roles and plugins directly from your checkout.
 Edit a file, run a playbook — no reinstall needed.
 
-## Using the collection in another project (e.g. mylab)
+## Using the collection in another project (e.g. your orchestrator)
 
 After running `create_symlinks.sh` from the `solti-matrix-bots` directory, any project that
 references `jackaltx.solti_matrix_bots` will automatically use your local version:
 
 ```yaml
-# mylab playbook or role
+# orchestrator playbook or role
 - hosts: matrix_bots
   roles:
-    - jackaltx.solti_matrix_bots.matrix_watcher
+    - jackaltx.solti_matrix_bots.brain2_bot
 ```
 
 Or in `requirements.yml` for documentation purposes — but since the symlink is already in
 `~/.ansible/collections/`, Ansible will use it without installing from Galaxy.
 
-## Workflow for mylab development
+## Workflow for orchestrator development
 
 ```bash
 # 1. Set up the symlink (one-time per machine)
-cd ~/sandbox/ansible/jackaltx/solti-matrix-bots
+cd <path-to>/solti-matrix-bots
 ./create_symlinks.sh
 
 # 2. Verify Ansible can find it
@@ -49,9 +49,9 @@ ansible-galaxy collection list | grep solti_matrix_bots
 # 3. Develop in solti-matrix-bots — changes are live immediately
 # No reinstall, no publish cycle
 
-# 4. Run from mylab using the collection roles normally
-cd ~/sandbox/ansible/jackaltx/mylab
-./manage-bot.sh matrix-watcher deploy
+# 4. Run from the orchestrator using the collection roles normally
+cd <path-to>/<orchestrator>
+./manage-bot.sh brain2-bot deploy
 ```
 
 ## Switching back to the Galaxy-installed version

@@ -5,17 +5,17 @@
 # Usage: manage-bot.sh [-i INVENTORY] [-h HOST] [-y] <bot> <action>
 #
 # Example:
-#   manage-bot.sh matrix-watcher prepare
-#   manage-bot.sh -h monitor11 claude-code-bot deploy
-#   manage-bot.sh -i inventory/remote.yml matrix-watcher deploy
-#   manage-bot.sh matrix-watcher remove
+#   manage-bot.sh brain2-bot prepare
+#   manage-bot.sh -h bot-host1 claude-code-bot deploy
+#   manage-bot.sh -i inventory/remote.yml brain2-bot deploy
+#   manage-bot.sh brain2-bot remove
 
 # Exit on error
 set -e
 
 # Configuration
 ANSIBLE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INVENTORY="${SOLTI_INVENTORY:-${ANSIBLE_DIR}/inventory/localhost.yml}"
+INVENTORY="${SOLTI_INVENTORY:-${ANSIBLE_DIR}/inventory/hosts}"
 TEMP_DIR="${ANSIBLE_DIR}/tmp"
 HOST=""
 YES_FLAG=false
@@ -27,13 +27,12 @@ mkdir -p "${TEMP_DIR}"
 
 # Supported bots (map CLI names to role names)
 declare -A BOT_MAP
-BOT_MAP["matrix-watcher"]="matrix_watcher"
 BOT_MAP["claude-code-bot"]="claude_code_bot"
 BOT_MAP["brain2-bot"]="brain2_bot"
 BOT_MAP["card-capture-bot"]="card_capture_bot"
 BOT_MAP["salty-bot"]="salty_bot"
 
-SUPPORTED_BOTS=("matrix-watcher" "claude-code-bot" "brain2-bot" "card-capture-bot" "salty-bot")
+SUPPORTED_BOTS=("claude-code-bot" "brain2-bot" "card-capture-bot" "salty-bot")
 
 # Supported actions
 SUPPORTED_ACTIONS=(
@@ -71,13 +70,13 @@ usage() {
     done
     echo ""
     echo "Examples:"
-    echo "  $(basename "$0") matrix-watcher prepare"
-    echo "  $(basename "$0") matrix-watcher deploy"
+    echo "  $(basename "$0") brain2-bot prepare"
+    echo "  $(basename "$0") brain2-bot deploy"
     echo "  $(basename "$0") claude-code-bot deploy"
-    echo "  $(basename "$0") -h monitor11 claude-code-bot deploy"
-    echo "  $(basename "$0") matrix-watcher verify"
-    echo "  $(basename "$0") matrix-watcher remove"
-    echo "  DELETE_DATA=true $(basename "$0") matrix-watcher remove  # Delete bot data"
+    echo "  $(basename "$0") -h bot-host1 claude-code-bot deploy"
+    echo "  $(basename "$0") brain2-bot verify"
+    echo "  $(basename "$0") brain2-bot remove"
+    echo "  DELETE_DATA=true $(basename "$0") brain2-bot remove  # Delete bot data"
     exit 1
 }
 
@@ -250,8 +249,8 @@ if ! is_action_supported "$ACTION"; then
 fi
 
 # Check inventory exists
-if [[ ! -f "$INVENTORY" ]]; then
-    echo "Error: Inventory file not found: $INVENTORY"
+if [[ ! -e "$INVENTORY" ]]; then   # a file or a directory (inventory/hosts is one)
+    echo "Error: Inventory not found: $INVENTORY"
     exit 1
 fi
 

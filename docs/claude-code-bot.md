@@ -6,8 +6,8 @@ Last updated: 2026-07-02
 
 AI assistant bot for the `#solti-dev` Matrix room. Responds to `@solti-claude-code` mentions
 with code analysis, file reads, and safe bash execution inside a configurable working directory.
-Designed for infrastructure and Ansible work — the working directory is typically the mylab
-orchestrator root, giving the bot read access to playbooks, roles, and configs.
+Designed for infrastructure and Ansible work — the working directory is typically your
+orchestrator repo, giving the bot read access to playbooks, roles, and configs.
 
 Read-only by design. Bash execution is sandboxed to non-destructive commands.
 
@@ -17,8 +17,8 @@ Read-only by design. Bash execution is sandboxed to non-destructive commands.
 
 | Field | Value |
 |-------|-------|
-| Matrix user | `@solti-claude-code:jackaltx.com` |
-| Room | `#solti-dev:jackaltx.com` |
+| Matrix user | `@solti-claude-code:<domain>` |
+| Room | `#solti-dev:<domain>` |
 | Secrets | `MATRIX_SOLTI_CLAUDE_CODE_TOKEN`, `ANTHROPIC_API_KEY` |
 | Dependencies | `matrix-nio`, `anthropic` |
 
@@ -31,7 +31,7 @@ Mention the bot in `#solti-dev`:
 ```
 @solti-claude-code what roles does the monitoring collection have?
 @solti-claude-code show me the salty-bot defaults
-@solti-claude-code what changed in the last 5 commits to mylab?
+@solti-claude-code what changed in the last 5 commits?
 ```
 
 The bot reads context from the `matrix_working_dir` (set in `group_vars/all.yml`) and uses
@@ -62,12 +62,12 @@ source ~/.secrets/LabMatrix
 ### Working Directory
 
 The bot executes within `matrix_working_dir` (from `group_vars/all.yml`). On localhost this
-is typically `~/sandbox/ansible/jackaltx/mylab`. On a remote VM it must be overridden to a
+is typically your orchestrator checkout. On a remote VM it must be overridden to a
 path that exists on that host:
 
 ```yaml
-# inventory/bot-test.yml
-matrix_working_dir_default: "/home/jackaltx/matrix-bots"
+# inventory/<host>.yml
+matrix_working_dir_default: "/home/<user>/matrix-bots"
 ```
 
 Without this override, the service fails at startup with `CHDIR: No such file or directory`.
@@ -112,7 +112,7 @@ Following the role README as written sets the wrong variable.
 Check `ANTHROPIC_API_KEY` is non-empty in the service file:
 
 ```bash
-grep ANTHROPIC /home/jackaltx/.config/systemd/user/claude-code-bot.service
+grep ANTHROPIC ~/.config/systemd/user/claude-code-bot.service
 ```
 
 **Room ID empty in service file**: `claude_code_bot_room` resolved as empty. Verify

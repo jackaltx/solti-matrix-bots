@@ -10,7 +10,7 @@ The project currently supports five bots ranging from simple loggers to sophisti
 
 ### 1. Deployment Model ("App, not Library")
 - **Strengths**: High portability, minimal external dependencies (only requires Ansible/Python/Systemd), and a consistent user experience via `manage-bot.sh`.
-- **Implementation**: Uses `ansible.cfg` and a named-host inventory (`inventory/localhost.yml`) to make "firefly" (localhost) the default target.
+- **Implementation**: Uses `ansible.cfg` and a named-host inventory (`inventory/localhost.yml`) to make the control node (localhost) the default target.
 
 ### 2. Lifecycle Management (`_bot_base`)
 - **Pattern**: A standardized lifecycle (`prepare` -> `deploy` -> `verify` -> `remove`) ensures consistency across all bots.

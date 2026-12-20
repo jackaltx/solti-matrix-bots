@@ -32,7 +32,7 @@ There is one explicit Jinja2 template in this collection:
 **[roles/_bot_base/templates/bot.service.j2](roles/_bot_base/templates/bot.service.j2)**
 
 This template is rendered at deploy time into a real systemd unit file
-(`~/.config/systemd/user/matrix-watcher.service`, for example). Variables like
+(`~/.config/systemd/user/brain2-bot.service`, for example). Variables like
 `{{ bot_properties.venv_dir }}` and `{{ bot_properties.restart_policy }}` are substituted
 with values from Ansible's variable system before the file is written to disk.
 
@@ -40,8 +40,8 @@ Jinja2 also appears throughout the YAML files themselves — any `{{ }}` express
 or defaults file is Jinja2. For example:
 
 ```yaml
-# From roles/matrix_watcher/defaults/main.yml
-working_dir: "{{ lookup('env', 'MATRIX_WORKING_DIR') | default(matrix_working_dir) }}"
+# From roles/brain2_bot/defaults/main.yml
+matrix_working_dir: "{{ lookup('env', 'MATRIX_WORKING_DIR') | default(matrix_working_dir_default | default(real_user_dir), true) }}"
 ```
 
 This reads an environment variable at runtime, falling back to a group_vars value.
@@ -55,7 +55,7 @@ Every bot role defines a single dictionary called `bot_properties` in its
 and the shared `_bot_base` role that actually does the work.
 
 ```
-roles/matrix_watcher/
+roles/brain2_bot/
   defaults/main.yml   ← defines bot_properties (what, where, how)
   tasks/main.yml      ← validates input, then delegates to _bot_base
   files/              ← the Python bot script
@@ -117,7 +117,6 @@ The file must contain at minimum:
 domain: "example.com"
 matrix_homeserver_url: "https://matrix.example.com"
 matrix_working_dir_default: "{{ ansible_facts['env']['HOME'] }}/your/working/directory"
-matrix_watcher_room_default: "#your-room:example.com"
 claude_code_bot_room_default: "#your-room:example.com"
 brain2_bot_room_default: "#SecondBrain:example.com"
 matrix_allowed_users: "@user1:example.com,@user2:example.com"
@@ -136,7 +135,7 @@ must source your secrets file before running `manage-bot.sh`:
 
 ```bash
 source ~/.secrets/LabMatrix
-./manage-bot.sh matrix-watcher deploy
+./manage-bot.sh brain2-bot deploy
 ```
 
 If a secret isn't in the environment when Ansible runs, it renders as an empty string — the
@@ -149,7 +148,6 @@ service starts but immediately fails to authenticate. This is the most common fi
 # Shell-sourceable secrets file — chmod 600, never commit
 
 # Matrix bot tokens (obtain via Synapse admin API or your matrix_config playbook)
-export MATRIX_WATCHER_TOKEN="syt_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 export MATRIX_SOLTI_CLAUDE_CODE_TOKEN="syt_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 export MATRIX_SOLTI_BRAIN2_TOKEN="syt_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 
@@ -167,16 +165,6 @@ that's what `lookup('env', secret_name)` resolves against at deploy time.
 
 ## The Bots
 
-### matrix-watcher
-
-Event validation bot. Joins a room and logs all Matrix events. Useful for debugging room
-state and validating that the infrastructure is connected. No AI, no user interaction.
-
-**Role:** `roles/matrix_watcher/`
-**Script:** `matrix-bot-nio.py`
-**Dependencies:** `matrix-nio`
-**Secret:** `MATRIX_WATCHER_TOKEN`
-
 ### claude-code-bot
 
 AI-powered analysis assistant. Responds to `@solti-claude-code` mentions in a development
@@ -190,7 +178,7 @@ commands in a configurable working directory. Read-only by design.
 
 ### brain2-bot
 
-Second brain capture bot. Responds to `@solti-brain2` mentions in a designated room.
+Second brain capture bot. Responds to `@brain2` mentions in a designated room.
 Passes each message through a Claude API classifier and stores the result in MongoDB
 under one of five collections: `people`, `projects`, `ideas`, `admin`, or `unclassified`.
 Every classification is also written to a `replay_log` collection for future prompt tuning.
@@ -216,7 +204,7 @@ lazily at startup and logs an error if unavailable.
 
 To understand the system, read in this order:
 
-1. [roles/matrix_watcher/defaults/main.yml](roles/matrix_watcher/defaults/main.yml) — see what `bot_properties` looks like in practice
+1. [roles/brain2_bot/defaults/main.yml](roles/brain2_bot/defaults/main.yml) — see what `bot_properties` looks like in practice
 2. [roles/_bot_base/templates/bot.service.j2](roles/_bot_base/templates/bot.service.j2) — see the only Jinja2 template
 3. [roles/_bot_base/tasks/present.yml](roles/_bot_base/tasks/present.yml) — see how a deployment actually runs
 4. [manage-bot.sh](manage-bot.sh) — see how the CLI wraps everything

@@ -26,11 +26,13 @@ Environment="{{ key }}={{ value }}"
 Environment="VAULT_ADDR={{ vault_addr }}"
 Environment="VAULT_ROLE_ID_FILE={{ real_user_dir }}/.vault-approle/{{ bot_properties.root }}-role-id"
 Environment="VAULT_SECRET_ID_FILE={{ real_user_dir }}/.vault-approle/{{ bot_properties.root }}-secret-id"
-{% if bot_properties.vault_bot_host is defined %}
-Environment="VAULT_BOT_HOST={{ bot_properties.vault_bot_host }}"
-{% endif %}
-{% if bot_properties.vault_matrix_host is defined %}
+# Vault path keys (bot_common fills runtime/{bot_host}/..., infrastructure/{matrix_host}/...)
+Environment="VAULT_BOT_HOST={{ bot_properties.vault_bot_host | default(inventory_hostname) }}"
+{% if bot_properties.vault_matrix_host | default('') | length > 0 %}
 Environment="VAULT_MATRIX_HOST={{ bot_properties.vault_matrix_host }}"
+{% endif %}
+{% if bot_properties.vault_anthropic_host | default('') | length > 0 %}
+Environment="VAULT_ANTHROPIC_HOST={{ bot_properties.vault_anthropic_host }}"
 {% endif %}
 Environment="VAULT_BOT_NAME={{ bot_properties.root }}"
 {% else %}
@@ -43,6 +45,9 @@ Environment="{{ secret_name }}={{ lookup('env', secret_name) }}"
 # Restart policy
 Restart={{ bot_properties.restart_policy }}
 RestartSec={{ bot_properties.restart_sec | default(30) }}
+# 78 = a credential was refused (bot_common.EXIT_AUTH): restarting can't fix it, and
+# retrying a refused Vault login trips Vault's user lockout. Fix it, then start the unit.
+RestartPreventExitStatus=78
 
 # Logging (journald)
 StandardOutput=journal

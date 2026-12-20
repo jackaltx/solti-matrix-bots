@@ -19,7 +19,7 @@ bot_properties:
   root: "brain2-bot"
   name: "brain2-bot.service"
   script_name: "brain2-bot.py"
-  pre_start_check: "for i in $(seq 30); do bash -c 'echo > /dev/tcp/127.0.0.1/27017' >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1"
+  pre_start_check: 'for i in $(seq 30); do (echo > /dev/tcp/127.0.0.1/27017) >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1'
 
   # Directory structure
   data_dir: "{{ real_user_dir }}/matrix-bots"
@@ -42,12 +42,12 @@ bot_properties:
   environment:
     MATRIX_HOMESERVER_URL: "{{ matrix_homeserver_url }}"
     MATRIX_ROOM_ID: "{{ brain2_bot_room }}"
-    MATRIX_BOT_USER_ID: "@solti-brain2:{{ domain }}"
+    MATRIX_BOT_USER_ID: "@brain2:{{ domain }}"
     BRAIN2_MONGODB_URI: "{{ brain2_mongodb_uri }}"
     BRAIN2_MONGODB_DB: "{{ brain2_mongodb_db }}"
     MATRIX_ALLOWED_USERS: "{{ matrix_allowed_users | default('') }}"
 
-  # Secrets: resolved from shell environment at deploy time
+  # Secrets baked from the deploy shell — used only when vault_approle is false
   secrets:
     - MATRIX_SOLTI_BRAIN2_TOKEN
     - ANTHROPIC_API_KEY
@@ -56,6 +56,14 @@ bot_properties:
   # Systemd configuration
   restart_policy: "on-failure"
   restart_sec: 30
+
+  # Vault AppRole — the bot reads its secrets from Vault at startup and logs in to Matrix
+  # with its password on one saved device. Prerequisite: an AppRole "brain2-bot"
+  # (hashivault configure_bot_approle), then deploy.
+  vault_approle: true
+  vault_bot_host: "{{ vault_bot_host | default(inventory_hostname) }}"
+  vault_matrix_host: "{{ vault_matrix_host | default('') }}"
+  vault_anthropic_host: "{{ vault_anthropic_host | default('') }}"
 
 # State variable (set by manage-bot.sh)
 brain2_bot_state: "prepare"

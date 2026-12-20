@@ -17,7 +17,6 @@ matrix_homeserver_url: "https://matrix.{{ domain }}"
 matrix_working_dir_default: "{{ ansible_facts['env']['HOME'] }}/your/working/directory"
 
 # Bot room assignments
-matrix_watcher_room_default: "#solti-verify:{{ domain }}"
 claude_code_bot_room_default: "#solti-dev:{{ domain }}"
 brain2_bot_room_default: "#SecondBrain:{{ domain }}"
 card_capture_bot_room_default: "#CardCapture:{{ domain }}"
@@ -28,7 +27,7 @@ salty_bot_room_default: "#SecondBrain:{{ domain }}"
 # S3 / MinIO configuration for card-capture-bot and salty-bot
 # S3_ACCESS_KEY and S3_SECRET_KEY are resolved from shell secrets at deploy time
 s3_endpoint_url: "http://localhost:9000"
-s3_bucket: "card-captures"           # card-capture-bot bucket
+card_capture_s3_bucket: "card-captures"   # card-capture-bot bucket
 salty_s3_bucket: "salty-captures"    # salty-bot bucket (images + video)
 
 # salty-bot session behaviour
@@ -41,5 +40,11 @@ matrix_allowed_users: "@user1:{{ domain }},@user2:{{ domain }}"
 # vault_approle_host: the inventory_hostname of your Vault server (matches the prefix in
 #   ~/.secrets/vault-secrets/<host>-<bot>-role-id.txt written by hashivault configure_bot_approle)
 # vault_addr: Vault HTTPS URL that bots call at runtime to exchange AppRole creds for a token
-vault_approle_host: "dockarr"
+vault_approle_host: "<vault_host>"
+# Vault path keys for bots with vault_approle: true (see roles/_bot_base/files/bot_common.py):
+#   runtime/<vault_bot_host>/<bot>/...           (vault_bot_host defaults to the inventory_hostname)
+#   infrastructure/<vault_matrix_host>/synapse/bots/<bot localpart>  → password
+#   infrastructure/<vault_anthropic_host>/anthropic                  → api_key
+vault_matrix_host: "<matrix_host>"
+vault_anthropic_host: "<anthropic_host>"
 vault_addr: "https://vault.example.com"

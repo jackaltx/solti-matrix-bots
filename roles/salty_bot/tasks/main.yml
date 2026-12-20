@@ -31,7 +31,7 @@
       - "Room:            {{ salty_bot_room }}"
       - "MongoDB DB:      {{ brain2_mongodb_db }}"
       - "S3 endpoint:     {{ s3_endpoint_url }}"
-      - "S3 bucket:       {{ s3_bucket }}"
+      - "S3 bucket:       {{ salty_s3_bucket }}"
       - "Autosave (min):  {{ salty_autosave_minutes }}"
   when: salty_bot_state in ['prepare', 'present']
 

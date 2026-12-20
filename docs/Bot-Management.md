@@ -12,7 +12,7 @@ This collection follows the **Solti Standard** for service management, adapted f
 
 - **`manage-bot.sh`**: The unified entry point. It dynamically generates Ansible playbooks to perform lifecycle actions.
 - **`_bot_base` Role**: Shared infrastructure. Handles directory creation, shared virtual environments, and systemd service templates.
-- **Bot Roles**: Specific configurations for each bot (e.g., `matrix_watcher`, `claude_code_bot`).
+- **Bot Roles**: Specific configurations for each bot (e.g., `brain2_bot`, `card_capture_bot`).
 - **Shared Venv**: A single Python virtual environment located at `~/matrix-bots/venv` is shared by all bots on a host to minimize resource usage.
 
 ---
@@ -78,23 +78,22 @@ To add a new bot, follow these steps:
 1. **Create Role**: `mkdir -p roles/my_bot/{defaults,files,tasks}`
 2. **Define Properties**: Create `roles/my_bot/defaults/main.yml` with the `bot_properties` dict.
 3. **Add Script**: Place your Python script in `roles/my_bot/files/`.
-4. **Lifecycle Tasks**: Create `roles/my_bot/tasks/main.yml` following the state-driven pattern (see `matrix_watcher` for a template).
+4. **Lifecycle Tasks**: Create `roles/my_bot/tasks/main.yml` following the state-driven pattern (see `brain2_bot` for an example).
 5. **Update Wrapper**: Add your bot to the `BOT_MAP` and `SUPPORTED_BOTS` in `manage-bot.sh`.
 6. **Update Inventory**: Add a `my_bot_svc` group to `inventory/localhost.yml` (or your custom inventory).
 
 ---
 
-## 6. Remote VM Deployment (bot-test validated 2026-07-02)
+## 6. Remote VM Deployment (validated 2026-07-02)
 
 Deploying to a dedicated VM requires extra steps beyond the localhost flow.
 
 ### 6.1 Host Prep (one-time)
 
-Run the prep playbook from `mylab` before any bot deployment:
+Run the prep playbook before any bot deployment:
 
 ```bash
-ansible-playbook -i ../solti-matrix-bots/inventory/<host>.yml \
-  ../mylab/playbooks/prep-bot-host.yml
+ansible-playbook -K -i inventory/<host>.yml playbooks/prepare-bot-host.yml
 ```
 
 This installs `python3-venv`, enables **systemd linger** (so user services survive
@@ -140,14 +139,13 @@ Remote host inventories need two critical overrides that are often missed:
 
 ```yaml
 hosts:
-  bot-test:
-    ansible_host: "192.168.101.81"
-    ansible_user: jackaltx
+  <host>:
+    ansible_host: "<host address>"
+    ansible_user: <user>
     # WorkingDirectory must exist on the REMOTE host, not the control node
-    matrix_working_dir_default: "/home/jackaltx/matrix-bots"
+    matrix_working_dir_default: "/home/<user>/matrix-bots"
     # S3 endpoint on the same host
     s3_endpoint_url: "http://localhost:9000"
-    s3_bucket: "salty-captures"
 ```
 
 Without `matrix_working_dir_default`, the service inherits the control node path
@@ -158,7 +156,6 @@ with `CHDIR: No such file or directory`.
 
 | Bot | Secret env var |
 |-----|---------------|
-| matrix-watcher | `MATRIX_SOLTI_MATRIX_WATCHER_TOKEN` |
 | claude-code-bot | `MATRIX_SOLTI_CLAUDE_CODE_TOKEN` |
 | brain2-bot | `MATRIX_SOLTI_BRAIN2_TOKEN` |
 | salty-bot | `MATRIX_SALTY_TOKEN` |
@@ -178,9 +175,9 @@ source ~/.secrets/LabMatrix
 export S3_ACCESS_KEY=<key> S3_SECRET_KEY=<secret>
 
 cd solti-matrix-bots
-for bot in matrix-watcher claude-code-bot brain2-bot card-capture-bot salty-bot; do
-  ./manage-bot.sh -y -h bot-test -i inventory/bot-test.yml $bot prepare
-  ./manage-bot.sh -y -h bot-test -i inventory/bot-test.yml $bot deploy
+for bot in claude-code-bot brain2-bot card-capture-bot salty-bot; do
+  ./manage-bot.sh -y -h <host> -i inventory/<host>.yml $bot prepare
+  ./manage-bot.sh -y -h <host> -i inventory/<host>.yml $bot deploy
 done
 ```
 
