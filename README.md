@@ -100,8 +100,8 @@ room with brain2-bot.
 
 Business card scanner. Drop a photo in `#CardCapture` — no @mention needed. Claude Sonnet
 vision extracts contact fields, stores the raw image to S3, puts extracted data in a
-`card_inbox` MongoDB collection. Review commands (`/commit`, `/reextract`, `/discard`,
-`/pending`) promote entries to the `people` collection.
+`card_inbox` MongoDB collection. Review commands, the first word with no slash (`note`,
+`rescan`, `discard`, `pending`, `event`), promote entries to the `people` collection.
 
 - **Dependencies**: `matrix-nio`, `anthropic`, `pymongo`, `boto3`
 - **Secrets**: `MATRIX_CARD_CAPTURE_TOKEN`, `ANTHROPIC_API_KEY`, `BRAIN2_MONGODB_URI`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`

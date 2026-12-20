@@ -12,7 +12,8 @@ brain2_mongodb_uri: "{{ lookup('env', 'BRAIN2_MONGODB_URI') | default('mongodb:/
 brain2_mongodb_db: "{{ lookup('env', 'BRAIN2_MONGODB_DB') | default('second_brain', true) }}"
 
 s3_endpoint_url: "{{ lookup('env', 'S3_ENDPOINT_URL') | default('http://localhost:9000', true) }}"
-s3_bucket: "{{ lookup('env', 'S3_BUCKET') | default('card-captures', true) }}"
+# Per-bot name: bots sharing a host each keep their own bucket (group/host vars apply per host)
+card_capture_s3_bucket: "{{ lookup('env', 'S3_BUCKET') | default('card-captures', true) }}"
 
 bot_properties:
   root: "card-capture-bot"
@@ -42,7 +43,7 @@ bot_properties:
     BRAIN2_MONGODB_DB:     "{{ brain2_mongodb_db }}"
     MATRIX_ALLOWED_USERS:  "{{ matrix_allowed_users | default('') }}"
     S3_ENDPOINT_URL:       "{{ s3_endpoint_url }}"
-    S3_BUCKET:             "{{ s3_bucket }}"
+    S3_BUCKET:             "{{ card_capture_s3_bucket }}"
 
   secrets:
     - MATRIX_CARD_CAPTURE_TOKEN

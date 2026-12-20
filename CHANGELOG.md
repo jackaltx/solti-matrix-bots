@@ -24,6 +24,13 @@ All notable changes to this collection will be documented here.
   with one line naming the pip package (replaces each bot's try/except ImportError blocks)
 
 ### Changed
+- card-capture commands are the first word, no slash (voice-friendly): `note [text]` (was
+  `/commit`), `rescan` (was `/reextract`), `discard`, `pending`, `event <name>` (2h; the
+  trailing hours number is gone), `event clear`, `status`, `help`; `save` and `commit` also
+  mean `note`; old slash commands get a hint; other text gets a command reminder only while the
+  sender has a card pending
+- `card_capture_s3_bucket` / `salty_s3_bucket` replace the shared `s3_bucket` role variable
+  (group/host vars apply per host, so two bots on one host got the same bucket)
 - salty-bot, card-capture-bot, brain2-bot and matrix-watcher start, read secrets, log in
   and run through `bot_common`; their message handling is unchanged
 - Vault mode reuses one Matrix device per bot instead of a password login (and a new

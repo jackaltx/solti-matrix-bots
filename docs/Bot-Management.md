@@ -146,7 +146,6 @@ hosts:
     matrix_working_dir_default: "/home/<user>/matrix-bots"
     # S3 endpoint on the same host
     s3_endpoint_url: "http://localhost:9000"
-    s3_bucket: "salty-captures"
 ```
 
 Without `matrix_working_dir_default`, the service inherits the control node path

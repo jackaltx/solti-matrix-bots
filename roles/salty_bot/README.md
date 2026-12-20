@@ -25,7 +25,7 @@ Defined in `defaults/main.yml`. Override in `inventory/group_vars/all.yml`.
 | `brain2_mongodb_uri` | env / `mongodb://localhost:27017` | MongoDB connection string |
 | `brain2_mongodb_db` | env / `second_brain` | Database name |
 | `s3_endpoint_url` | env / `http://localhost:9000` | S3/MinIO API endpoint |
-| `s3_bucket` | env / `salty-captures` | Bucket name (auto-created on startup) |
+| `salty_s3_bucket` | env / `salty-captures` | Bucket name (auto-created on startup) |
 | `salty_autosave_minutes` | env / `10` | Inactivity timeout before autosave |
 | `matrix_allowed_users` | `""` | Comma-separated Matrix user IDs |
 

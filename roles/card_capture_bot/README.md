@@ -26,7 +26,7 @@ Defined in `defaults/main.yml`. Override in `inventory/group_vars/all.yml`.
 | `brain2_mongodb_uri` | env / `mongodb://localhost:27017` | MongoDB connection string |
 | `brain2_mongodb_db` | env / `second_brain` | Database name |
 | `s3_endpoint_url` | env / `http://localhost:9000` | S3/MinIO API endpoint |
-| `s3_bucket` | env / `card-captures` | Bucket name (auto-created on startup) |
+| `card_capture_s3_bucket` | env / `card-captures` | Bucket name (auto-created on startup) |
 | `matrix_allowed_users` | `""` | Comma-separated Matrix user IDs |
 
 ## Secrets
@@ -81,12 +81,16 @@ Phase 2 is a runtime provisioning problem, not an Ansible problem.
 
 Drop any business card photo in `#CardCapture` — no `@mention` needed.
 
+Commands are the first word of a message, no slash (voice-friendly; case and trailing
+punctuation are ignored, and plain chat is ignored):
+
 ```
-/commit [note]   — save last pending card to people
-/reextract       — re-run vision on last card's S3 image
-/discard         — discard last card (S3 image kept for audit)
-/pending         — show all cards waiting in inbox
-/event <name>    — tag subsequent scans with an event name
-/status          — connection health and session stats
-/help            — command list
+note [text]      — save the last pending card to people; the text is its note (also: save, commit)
+rescan           — re-run vision on the last card's S3 image
+discard          — discard the last card (S3 image kept for audit)
+pending          — show all cards waiting in the inbox
+event <name>     — tag new scans with an event (2h, or until a new event or clear)
+event            — show the current event; event clear — cancel it
+status           — connection health and session stats
+help             — command list
 ```

@@ -52,7 +52,7 @@ ALLOWED_USERS = bot_common.allowed_users()
 
 VISION_MODEL        = "claude-sonnet-4-6"
 MIN_CONFIDENCE      = 0.4
-DEFAULT_EVENT_HOURS = 4
+DEFAULT_EVENT_HOURS = 2
 BOT_START_MS        = int(time.time() * 1000)
 
 S3_ENDPOINT_URL = os.getenv('S3_ENDPOINT_URL', 'http://localhost:9000')
@@ -316,7 +316,7 @@ def format_inbox_reply(extracted: dict, inbox_id: str, attempt: int = 1) -> str:
         lines.append(f"  _{extracted['notes']}_")
 
     lines.append("")
-    lines.append("/commit  to save  ·  /reextract  if fields are wrong")
+    lines.append("note <text>  to save  ·  rescan  if fields are wrong  ·  discard")
     return "\n".join(lines)
 
 
@@ -409,6 +409,27 @@ async def image_callback(room: MatrixRoom, event: RoomMessageImage,
     await send_reply(room, reply, client)
 
 
+# ── Commands ──────────────────────────────────────────────────────────────────
+# The first word is the command (voice-friendly: no slash, case and trailing punctuation
+# ignored). Plain chat is ignored. Old slash forms get a one-line hint.
+
+COMMANDS = ("note", "rescan", "discard", "pending", "event", "status", "help")
+ALIASES  = {"save": "note", "commit": "note"}   # what people naturally say to keep a card
+OLD_COMMANDS = {"commit": "note <text>", "reextract": "rescan", "discard": "discard",
+                "pending": "pending", "event": "event <name>", "status": "status", "help": "help"}
+
+
+def parse_command(body: str) -> tuple[str, str, bool]:
+    """Returns (command, rest of text, had_slash). command is "" when the first word isn't one."""
+    text = body.strip()
+    slash = text.startswith('/')
+    text = text.lstrip('/').strip()
+    first, _, rest = text.partition(' ')
+    word = first.lower().strip('.,!?:;')
+    word = ALIASES.get(word, word)
+    return (word if word in COMMANDS else ""), rest.strip(), slash
+
+
 # ── Text callback ─────────────────────────────────────────────────────────────
 
 async def text_callback(room: MatrixRoom, event: RoomMessage,
@@ -422,36 +443,47 @@ async def text_callback(room: MatrixRoom, event: RoomMessage,
     if not isinstance(event, RoomMessageText):
         return
 
-    body = event.body.strip()
-    if not body.startswith('/'):
+    cmd, rest, slash = parse_command(event.body)
+    if not cmd:
+        if not bot_common.is_allowed(event.sender, ALLOWED_USERS):
+            return
+        if slash:   # an old /command: point at the new word
+            old = event.body.strip().lstrip('/').split(' ', 1)[0].lower()
+            hint = OLD_COMMANDS.get(old)
+            if hint:
+                await send_reply(room, f"Commands no longer use a slash — now: `{hint}` (try `help`)", client)
+            return
+        # Not a command. Stay quiet for chat, but if this sender has a card waiting, a
+        # missed command is likely: say so instead of leaving them guessing.
+        db = get_db()
+        if db is not None and get_last_pending(db, event.sender) is not None:
+            await send_reply(room, "Not a command — a card is waiting: `note [text]` (or `save`) · "
+                                   "`rescan` · `discard` · `help`", client)
         return
 
     if not bot_common.is_allowed(event.sender, ALLOWED_USERS):
         logger.warning(f"Unauthorized command from: {event.sender}")
         return
 
-    parts = body.lstrip('/').split()
-    cmd   = parts[0].lower() if parts else ""
-    args  = parts[1:]
-
     if cmd == "help":
-        await send_reply(room, """\
+        await send_reply(room, f"""\
 **Card Capture Bot**
 
 Drop any business card photo — no command needed.
 Image is saved to S3, extracted, and held for review.
+Commands are the first word, no slash:
 
-  /commit [note]         — save last card to people (optional note)
-  /reextract             — re-run vision on last card's S3 image
-  /discard               — discard last card (image kept for audit)
-  /pending               — show all cards waiting in inbox
-  /event <name> [hours]  — tag scans with an event name (default 4h)
-  /event                 — show current event and time remaining
-  /event clear           — cancel current event
-  /status                — MongoDB + S3 + session stats
-  /help                  — this message""", client)
+  note [text]     — save the last card to people; the text is its note (also: save, commit)
+  rescan          — re-run vision on the last card's S3 image
+  discard         — discard the last card (image kept for audit)
+  pending         — show all cards waiting in the inbox
+  event <name>    — tag new scans with an event ({DEFAULT_EVENT_HOURS:g}h, or until a new event or clear)
+  event           — show the current event and time remaining
+  event clear     — cancel the current event
+  status          — MongoDB + S3 + session stats
+  help            — this message""", client)
 
-    elif cmd == "commit":
+    elif cmd == "note":
         db = get_db()
         if db is None:
             await send_reply(room, "⚠️ MongoDB unavailable.", client)
@@ -460,7 +492,7 @@ Image is saved to S3, extracted, and held for review.
         if inbox_doc is None:
             await send_reply(room, "No pending card to commit. Drop a card image first.", client)
             return
-        meet_note = " ".join(args)
+        meet_note = rest
         try:
             people_id = commit_inbox(db, inbox_doc, meet_note)
             stats["committed"] += 1
@@ -472,7 +504,7 @@ Image is saved to S3, extracted, and held for review.
             return
         await send_reply(room, reply, client)
 
-    elif cmd == "reextract":
+    elif cmd == "rescan":
         db = get_db()
         if db is None:
             await send_reply(room, "⚠️ MongoDB unavailable.", client)
@@ -549,36 +581,28 @@ Image is saved to S3, extracted, and held for review.
         await send_reply(room, "\n".join(lines), client)
 
     elif cmd == "event":
-        if not args:
+        if not rest:
             ctx = get_event_context()
             if ctx:
                 remaining = format_time_remaining(ctx["expires_at"])
                 await send_reply(room,
                     f"**Event:** {ctx['event_name']}  ({remaining})\n"
                     f"Set at: {ctx['set_at'][:16].replace('T', ' ')} UTC\n"
-                    f"/event clear to cancel", client)
+                    f"`event clear` to cancel", client)
             else:
                 await send_reply(room,
-                    "No event set.\n/event <name> [hours] to tag scans.", client)
-        elif args[0].lower() == "clear":
+                    "No event set.\n`event <name>` to tag scans.", client)
+        elif rest.lower().strip('.,!?:;') == "clear":
             clear_event_context()
             await send_reply(room, "Event cleared — scans will not be tagged.", client)
         else:
-            hours      = DEFAULT_EVENT_HOURS
-            name_parts = args
-            last       = args[-1].rstrip('h')
-            if last.replace('.', '', 1).isdigit():
-                hours      = float(last)
-                name_parts = args[:-1]
-            name = " ".join(name_parts)
-            if not name:
-                await send_reply(room, "Usage: /event <name> [hours]", client)
-                return
+            hours = DEFAULT_EVENT_HOURS
+            name  = rest.rstrip(".!?")
             set_event_context(name, hours)
             await send_reply(room,
                 f"**Event set:** {name}\n"
                 f"All card scans tagged for the next {hours:.0f}h.\n"
-                f"/event clear to cancel early.", client)
+                f"`event clear` to cancel early.", client)
 
     elif cmd == "status":
         db   = get_db()
@@ -615,8 +639,6 @@ Image is saved to S3, extracted, and held for review.
 **API:** {stats['api_calls']} calls · {inp:,} in / {out:,} out · ${cost:.4f}
 **Model:** {VISION_MODEL}{event_line}""", client)
 
-    else:
-        await send_reply(room, f"Unknown command `/{cmd}` — try `/help`", client)
 
 
 # ── Secrets ───────────────────────────────────────────────────────────────────
