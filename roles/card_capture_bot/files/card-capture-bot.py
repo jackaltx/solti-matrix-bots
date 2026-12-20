@@ -23,37 +23,21 @@ Non-secret config (always from environment, never from Vault):
     BRAIN2_MONGODB_DB, MATRIX_ALLOWED_USERS, S3_ENDPOINT_URL, S3_BUCKET
 """
 
-import asyncio
-import base64
 import json
 import logging
 import os
-import re
 import sys
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
-try:
-    from nio import AsyncClient, RoomMessage, RoomMessageImage, RoomMessageText, MatrixRoom
-except ImportError:
-    print("Error: matrix-nio not installed", file=sys.stderr)
-    sys.exit(1)
-
-try:
-    from anthropic import AsyncAnthropic
-except ImportError:
-    print("Error: anthropic not installed", file=sys.stderr)
-    sys.exit(1)
-
-try:
-    from bson import ObjectId
-except ImportError:
-    print("Error: pymongo not installed", file=sys.stderr)
-    sys.exit(1)
-
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'common'))
-import bot_common
+import bot_common  # noqa: E402
+
+bot_common.require("nio", "anthropic", "bson")
+
+from nio import AsyncClient, RoomMessage, RoomMessageImage, RoomMessageText, MatrixRoom  # noqa: E402
+from bson import ObjectId  # noqa: E402
 
 get_db = bot_common.get_db
 get_s3 = bot_common.get_s3
@@ -115,19 +99,10 @@ social: strings like "linkedin.com/in/handle" or "@twitter_handle".
 notes: dual-language, handwritten additions, unusual layout, etc."""
 
 # ── S3 ────────────────────────────────────────────────────────────────────────
-# get_s3() / ensure_bucket() now come from bot_common (aliased above).
+# get_s3() / ensure_bucket() come from bot_common (aliased above); uploads use
+# bot_common.save_media(): key YYYY/MM/<ObjectId>.<ext>.
 
 
-def upload_card_image(image_bytes: bytes, media_type: str, bucket: str) -> tuple[ObjectId, str]:
-    """Upload image to S3. Returns (ObjectId, key). Raises on failure."""
-    ext_map = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
-    ext = ext_map.get(media_type, "jpg")
-    oid = ObjectId()
-    now = datetime.now(timezone.utc)
-    key = f"{now.year}/{now.month:02d}/{str(oid)}.{ext}"
-    get_s3().put_object(Bucket=bucket, Key=key, Body=image_bytes, ContentType=media_type)
-    logger.info(f"S3 upload: {bucket}/{key} ({len(image_bytes)} bytes)")
-    return oid, key
 
 
 def fetch_s3_image(bucket: str, key: str) -> tuple[bytes, str]:
@@ -290,37 +265,10 @@ def commit_inbox(db, inbox_doc: dict, meet_note: str = "") -> str:
 # ── Vision extraction ─────────────────────────────────────────────────────────
 
 async def extract_card(image_bytes: bytes, media_type: str, api_key: str) -> dict:
-    aclient = AsyncAnthropic(api_key=api_key)
-    b64 = base64.standard_b64encode(image_bytes).decode()
-    if media_type not in ("image/jpeg", "image/png", "image/gif", "image/webp"):
-        media_type = "image/jpeg"
     try:
-        response = await aclient.messages.create(
-            model=VISION_MODEL,
-            max_tokens=1024,
-            messages=[{
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type":       "base64",
-                            "media_type": media_type,
-                            "data":       b64,
-                        }
-                    },
-                    {"type": "text", "text": CARD_EXTRACTION_PROMPT}
-                ]
-            }]
-        )
-        stats["api_calls"]    += 1
-        stats["input_tokens"]  += response.usage.input_tokens
-        stats["output_tokens"] += response.usage.output_tokens
-
-        raw = response.content[0].text.strip()
-        if raw.startswith("```"):
-            raw = re.sub(r'^```[a-z]*\n?', '', raw).rstrip('`').strip()
-        return json.loads(raw)
+        raw = await bot_common.claude_vision(api_key, VISION_MODEL, image_bytes, media_type,
+                                             CARD_EXTRACTION_PROMPT, max_tokens=1024, stats=stats)
+        return json.loads(bot_common.strip_json_fence(raw))
     except json.JSONDecodeError as e:
         logger.error(f"Vision returned invalid JSON: {e}")
         return {"confidence": 0.0, "missing_fields": [], "notes": f"Parse error: {e}"}
@@ -419,24 +367,17 @@ async def image_callback(room: MatrixRoom, event: RoomMessageImage,
     await send_reply(room, "Processing card...", client)
 
     # Download from Matrix homeserver
-    try:
-        resp = await client.download(mxc=mxc_url)
-        if not hasattr(resp, 'body') or not resp.body:
-            await send_reply(room, "⚠️ Could not download image from homeserver.", client)
-            return
-        image_bytes = resp.body
-        media_type  = getattr(resp, 'content_type', 'image/jpeg') or 'image/jpeg'
-    except Exception as e:
-        logger.error(f"Image download failed: {e}")
-        await send_reply(room, f"⚠️ Download failed: {e}", client)
+    media = await bot_common.fetch_media(client, room.room_id, mxc_url, "image", "image/jpeg")
+    if media is None:
         return
+    image_bytes, media_type = media
 
     # Upload to S3 — fail hard if S3 is unavailable
-    try:
-        oid, s3_key = upload_card_image(image_bytes, media_type, S3_BUCKET)
-    except Exception as e:
-        logger.error(f"S3 upload failed: {e}")
-        await send_reply(room, f"⚠️ S3 upload failed — card not saved: {e}", client)
+    oid = ObjectId()
+    s3_key = await bot_common.save_media(client, room.room_id, S3_BUCKET, image_bytes, media_type,
+                                         str(oid), default_ext="jpg",
+                                         fail_msg="⚠️ S3 upload failed — card not saved")
+    if s3_key is None:
         return
 
     if not api_key:

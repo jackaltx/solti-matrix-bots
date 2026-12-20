@@ -37,40 +37,26 @@ Legacy/non-secret environment variables:
 """
 
 import asyncio
-import base64
 import json
 import logging
 import os
-import re
 import sys
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-try:
-    from nio import (
-        AsyncClient, MatrixRoom,
-        RoomMessageAudio, RoomMessageFile, RoomMessageImage,
-        RoomMessageText, RoomMessageVideo,
-    )
-except ImportError:
-    print("Error: matrix-nio not installed", file=sys.stderr)
-    sys.exit(1)
-
-try:
-    from anthropic import AsyncAnthropic
-except ImportError:
-    print("Error: anthropic not installed", file=sys.stderr)
-    sys.exit(1)
-
-try:
-    from bson import ObjectId
-except ImportError:
-    print("Error: pymongo not installed", file=sys.stderr)
-    sys.exit(1)
-
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'common'))
-import bot_common
+import bot_common  # noqa: E402
+
+bot_common.require("nio", "anthropic", "bson")
+
+from nio import (  # noqa: E402
+    AsyncClient, MatrixRoom,
+    RoomMessageAudio, RoomMessageFile, RoomMessageImage,
+    RoomMessageText, RoomMessageVideo,
+)
+from anthropic import AsyncAnthropic  # noqa: E402
+from bson import ObjectId  # noqa: E402
 
 get_db = bot_common.get_db
 get_s3 = bot_common.get_s3
@@ -172,22 +158,10 @@ class CaptureSession:
 sessions: dict[str, CaptureSession] = {}
 
 # ── S3 ────────────────────────────────────────────────────────────────────────
-# get_s3() / ensure_bucket() now come from bot_common (aliased above).
+# get_s3() / ensure_bucket() come from bot_common (aliased above); uploads use
+# bot_common.save_media(): key <subdir>/YYYY/MM/<ObjectId>.<ext>.
 
 
-def upload_to_s3(data: bytes, media_type: str, bucket: str, subdir: str) -> tuple[ObjectId, str]:
-    ext_map = {
-        "image/jpeg": "jpg", "image/png": "png",
-        "image/webp": "webp", "image/gif": "gif",
-        "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov",
-    }
-    ext = ext_map.get(media_type, "bin")
-    oid = ObjectId()
-    now = datetime.now(timezone.utc)
-    key = f"{subdir}/{now.year}/{now.month:02d}/{oid}.{ext}"
-    get_s3().put_object(Bucket=bucket, Key=key, Body=data, ContentType=media_type)
-    logger.info(f"S3 upload: {bucket}/{key} ({len(data):,} bytes)")
-    return oid, key
 
 
 # ── MongoDB ───────────────────────────────────────────────────────────────────
@@ -320,35 +294,12 @@ def _db_load_processed_events():
 # ── Claude ────────────────────────────────────────────────────────────────────
 
 async def describe_image(image_bytes: bytes, media_type: str, api_key: str) -> str:
-    if media_type not in ("image/jpeg", "image/png", "image/gif", "image/webp"):
-        media_type = "image/jpeg"
-    b64 = base64.standard_b64encode(image_bytes).decode()
-    aclient = AsyncAnthropic(api_key=api_key)
     try:
-        resp = await aclient.messages.create(
-            model=VISION_MODEL,
-            max_tokens=256,
-            messages=[{
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {"type": "base64", "media_type": media_type, "data": b64},
-                    },
-                    {
-                        "type": "text",
-                        "text": (
-                            "Describe what you see in 2-3 sentences for a personal note. "
-                            "Focus on content — text, diagrams, objects, people — not aesthetics."
-                        ),
-                    },
-                ],
-            }],
-        )
-        stats["api_calls"]    += 1
-        stats["input_tokens"]  += resp.usage.input_tokens
-        stats["output_tokens"] += resp.usage.output_tokens
-        return resp.content[0].text.strip()
+        return await bot_common.claude_vision(
+            api_key, VISION_MODEL, image_bytes, media_type,
+            "Describe what you see in 2-3 sentences for a personal note. "
+            "Focus on content — text, diagrams, objects, people — not aesthetics.",
+            max_tokens=256, stats=stats)
     except Exception as e:
         logger.error(f"Image description failed: {e}")
         return "[image — description unavailable]"
@@ -405,10 +356,7 @@ Return JSON only — no prose:
         stats["input_tokens"]  += resp.usage.input_tokens
         stats["output_tokens"] += resp.usage.output_tokens
 
-        raw = resp.content[0].text.strip()
-        if raw.startswith("```"):
-            raw = re.sub(r'^```[a-z]*\n?', '', raw).rstrip('`').strip()
-        data = json.loads(raw)
+        data = json.loads(bot_common.strip_json_fence(resp.content[0].text))
         return data.get("title", "Untitled"), data.get("cleaned_text", ""), data.get("tags", [])
     except Exception as e:
         logger.error(f"Session processing failed: {e}")
@@ -568,23 +516,14 @@ async def image_callback(room: MatrixRoom, event: RoomMessageImage,
 
     await _send(client, room.room_id, "Image received, processing…")
 
-    try:
-        resp = await client.download(mxc=event.url)
-        if not hasattr(resp, 'body') or not resp.body:
-            await _send(client, room.room_id, "⚠️ Could not download image.")
-            return
-        image_bytes = resp.body
-        media_type  = getattr(resp, 'content_type', 'image/jpeg') or 'image/jpeg'
-    except Exception as e:
-        logger.error(f"Image download failed: {e}")
-        await _send(client, room.room_id, f"⚠️ Download failed: {e}")
+    media = await bot_common.fetch_media(client, room.room_id, event.url, "image", "image/jpeg")
+    if media is None:
         return
+    image_bytes, media_type = media
 
-    try:
-        _, s3_key = upload_to_s3(image_bytes, media_type, S3_BUCKET, subdir="images")
-    except Exception as e:
-        logger.error(f"S3 upload failed: {e}")
-        await _send(client, room.room_id, f"⚠️ S3 upload failed: {e}")
+    s3_key = await bot_common.save_media(client, room.room_id, S3_BUCKET, image_bytes, media_type,
+                                         str(ObjectId()), prefix="images")
+    if s3_key is None:
         return
 
     description = await describe_image(image_bytes, media_type, api_key) if api_key else ""
@@ -622,23 +561,14 @@ async def video_callback(room: MatrixRoom, event: RoomMessageVideo,
 
     await _send(client, room.room_id, "Video received, uploading to storage…")
 
-    try:
-        resp = await client.download(mxc=event.url)
-        if not hasattr(resp, 'body') or not resp.body:
-            await _send(client, room.room_id, "⚠️ Could not download video.")
-            return
-        video_bytes = resp.body
-        media_type  = getattr(resp, 'content_type', 'video/mp4') or 'video/mp4'
-    except Exception as e:
-        logger.error(f"Video download failed: {e}")
-        await _send(client, room.room_id, f"⚠️ Download failed: {e}")
+    media = await bot_common.fetch_media(client, room.room_id, event.url, "video", "video/mp4")
+    if media is None:
         return
+    video_bytes, media_type = media
 
-    try:
-        _, s3_key = upload_to_s3(video_bytes, media_type, S3_BUCKET, subdir="videos")
-    except Exception as e:
-        logger.error(f"S3 upload failed: {e}")
-        await _send(client, room.room_id, f"⚠️ S3 upload failed: {e}")
+    s3_key = await bot_common.save_media(client, room.room_id, S3_BUCKET, video_bytes, media_type,
+                                         str(ObjectId()), prefix="videos")
+    if s3_key is None:
         return
 
     attachment = {
@@ -674,23 +604,14 @@ async def file_callback(room: MatrixRoom, event: RoomMessageFile,
     filename = getattr(event, 'body', 'file') or 'file'
     await _send(client, room.room_id, f"File received ({filename}), uploading…")
 
-    try:
-        resp = await client.download(mxc=event.url)
-        if not hasattr(resp, 'body') or not resp.body:
-            await _send(client, room.room_id, "⚠️ Could not download file.")
-            return
-        file_bytes = resp.body
-        media_type = getattr(resp, 'content_type', 'application/octet-stream') or 'application/octet-stream'
-    except Exception as e:
-        logger.error(f"File download failed: {e}")
-        await _send(client, room.room_id, f"⚠️ Download failed: {e}")
+    media = await bot_common.fetch_media(client, room.room_id, event.url, "file", "application/octet-stream")
+    if media is None:
         return
+    file_bytes, media_type = media
 
-    try:
-        _, s3_key = upload_to_s3(file_bytes, media_type, S3_BUCKET, subdir="files")
-    except Exception as e:
-        logger.error(f"S3 upload failed: {e}")
-        await _send(client, room.room_id, f"⚠️ S3 upload failed: {e}")
+    s3_key = await bot_common.save_media(client, room.room_id, S3_BUCKET, file_bytes, media_type,
+                                         str(ObjectId()), prefix="files")
+    if s3_key is None:
         return
 
     attachment = {
@@ -726,33 +647,14 @@ async def audio_callback(room: MatrixRoom, event: RoomMessageAudio,
     filename = getattr(event, 'body', 'audio') or 'audio'
     await _send(client, room.room_id, f"Voice note received ({filename}), saving…")
 
-    try:
-        resp = await client.download(mxc=event.url)
-        if not hasattr(resp, 'body') or not resp.body:
-            await _send(client, room.room_id, "⚠️ Could not download audio.")
-            return
-        audio_bytes = resp.body
-        media_type  = getattr(resp, 'content_type', 'audio/ogg') or 'audio/ogg'
-    except Exception as e:
-        logger.error(f"Audio download failed: {e}")
-        await _send(client, room.room_id, f"⚠️ Download failed: {e}")
+    media = await bot_common.fetch_media(client, room.room_id, event.url, "audio", "audio/ogg")
+    if media is None:
         return
+    audio_bytes, media_type = media
 
-    ext_map = {
-        "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a",
-        "audio/wav": "wav", "audio/webm": "webm", "audio/aac": "aac",
-    }
-    ext = ext_map.get(media_type, "ogg")
-    oid = ObjectId()
-    now = datetime.now(timezone.utc)
-    s3_key = f"audio/{now.year}/{now.month:02d}/{oid}.{ext}"
-
-    try:
-        get_s3().put_object(Bucket=S3_BUCKET, Key=s3_key, Body=audio_bytes, ContentType=media_type)
-        logger.info(f"S3 upload: {S3_BUCKET}/{s3_key} ({len(audio_bytes):,} bytes)")
-    except Exception as e:
-        logger.error(f"S3 upload failed: {e}")
-        await _send(client, room.room_id, f"⚠️ S3 upload failed: {e}")
+    s3_key = await bot_common.save_media(client, room.room_id, S3_BUCKET, audio_bytes, media_type,
+                                         str(ObjectId()), prefix="audio", default_ext="ogg")
+    if s3_key is None:
         return
 
     attachment = {

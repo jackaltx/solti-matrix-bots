@@ -436,5 +436,119 @@ class TestWithNio(unittest.TestCase):
         self.assertFalse(bot_common._is_error(JoinResponse("!r:d")))
 
 
+
+# ── require() and the media helpers ──────────────────────────────────────────────
+
+class TestRequire(unittest.TestCase):
+    def test_present_modules_pass(self):
+        bot_common.require("json", "os")
+
+    def test_missing_names_the_pip_package_and_exits_1(self):
+        with mock.patch("sys.stderr") as err, self.assertRaises(SystemExit) as ctx:
+            bot_common.require("json", "no_such_mod_xyz")
+        self.assertEqual(ctx.exception.code, 1)
+        msg = "".join(c.args[0] for c in err.write.call_args_list)
+        self.assertIn("no_such_mod_xyz", msg)
+        self.assertNotIn("json", msg)
+
+
+class MediaClient(FakeClient):
+    def __init__(self, download=None, **kw):
+        super().__init__(**kw)
+        self._download = download
+
+    async def download(self, mxc):
+        self.calls.append(("download", mxc))
+        if isinstance(self._download, Exception):
+            raise self._download
+        return self._download
+
+    def sent(self):
+        return [c[2] for c in self.calls if c[0] == "send"]
+
+
+class FakeS3:
+    def __init__(self, fail=None):
+        self.puts, self.fail = [], fail
+
+    def put_object(self, **kw):
+        if self.fail:
+            raise self.fail
+        self.puts.append(kw)
+
+
+class TestMedia(unittest.TestCase):
+    def test_fetch_media_returns_bytes_and_type(self):
+        c = MediaClient(download=Resp(body=b"img", content_type="image/png"))
+        self.assertEqual(asyncio.run(bot_common.fetch_media(c, "!r", "mxc://a/b", "image", "image/jpeg")),
+                         (b"img", "image/png"))
+        self.assertEqual(c.sent(), [])
+
+    def test_fetch_media_defaults_the_type(self):
+        c = MediaClient(download=Resp(body=b"v", content_type=None))
+        self.assertEqual(asyncio.run(bot_common.fetch_media(c, "!r", "mxc://a/b", "video", "video/mp4"))[1],
+                         "video/mp4")
+
+    def test_fetch_media_empty_body_tells_the_room(self):
+        c = MediaClient(download=Resp(body=b""))
+        self.assertIsNone(asyncio.run(bot_common.fetch_media(c, "!r", "mxc://a/b", "audio")))
+        self.assertEqual(c.sent(), ["⚠️ Could not download audio."])
+
+    def test_fetch_media_error_tells_the_room(self):
+        c = MediaClient(download=OSError("gone"))
+        with self.assertLogs(bot_common.logger, "ERROR"):
+            self.assertIsNone(asyncio.run(bot_common.fetch_media(c, "!r", "mxc://a/b", "image")))
+        self.assertEqual(c.sent(), ["⚠️ Download failed: gone"])
+
+    def test_media_key_layouts_match_the_bots(self):
+        from datetime import datetime, timezone
+        now = datetime(2026, 3, 5, tzinfo=timezone.utc)
+        self.assertEqual(bot_common.media_key("abc", "image/png", "images", now=now), "images/2026/03/abc.png")
+        self.assertEqual(bot_common.media_key("abc", "image/x-odd", default_ext="jpg", now=now), "2026/03/abc.jpg")
+        self.assertEqual(bot_common.media_key("abc", "audio/x", "audio", "ogg", now=now), "audio/2026/03/abc.ogg")
+
+    def test_save_media_uploads_and_returns_key(self):
+        s3, c = FakeS3(), MediaClient()
+        with mock.patch.object(bot_common, "get_s3", return_value=s3), self.assertLogs(bot_common.logger, "INFO"):
+            key = asyncio.run(bot_common.save_media(c, "!r", "bkt", b"x", "video/mp4", "id1", prefix="videos"))
+        self.assertRegex(key, r"^videos/\d{4}/\d{2}/id1\.mp4$")
+        self.assertEqual((s3.puts[0]["Bucket"], s3.puts[0]["Key"], s3.puts[0]["ContentType"]), ("bkt", key, "video/mp4"))
+
+    def test_save_media_failure_tells_the_room(self):
+        c = MediaClient()
+        with mock.patch.object(bot_common, "get_s3", return_value=FakeS3(fail=OSError("denied"))), \
+                self.assertLogs(bot_common.logger, "ERROR"):
+            self.assertIsNone(asyncio.run(bot_common.save_media(c, "!r", "b", b"x", "image/jpeg", "i",
+                                                                fail_msg="⚠️ card not saved")))
+        self.assertEqual(c.sent(), ["⚠️ card not saved: denied"])
+
+    def test_strip_json_fence(self):
+        self.assertEqual(bot_common.strip_json_fence('```json\n{"a": 1}\n```'), '{"a": 1}')
+        self.assertEqual(bot_common.strip_json_fence('  {"a": 1} '), '{"a": 1}')
+
+    def test_claude_vision_request_and_stats(self):
+        seen = {}
+
+        class Messages:
+            async def create(self, **kw):
+                seen.update(kw)
+                return Resp(usage=Resp(input_tokens=10, output_tokens=3), content=[Resp(text="  a card \n")])
+
+        class FakeAnthropic:
+            def __init__(self, api_key):
+                seen["api_key"] = api_key
+                self.messages = Messages()
+
+        stats = {"api_calls": 1}
+        with mock.patch.dict(sys.modules, {"anthropic": Resp(AsyncAnthropic=FakeAnthropic)}):
+            out = asyncio.run(bot_common.claude_vision("k", "m1", b"\x89PNG", "image/heic", "what?", 99, stats))
+        self.assertEqual(out, "a card")
+        self.assertEqual((seen["api_key"], seen["model"], seen["max_tokens"]), ("k", "m1", 99))
+        img, text = seen["messages"][0]["content"]
+        self.assertEqual(img["source"]["media_type"], "image/jpeg")   # unsupported type falls back
+        self.assertEqual(text, {"type": "text", "text": "what?"})
+        self.assertEqual(stats, {"api_calls": 2, "input_tokens": 10, "output_tokens": 3})
+
+
 if __name__ == "__main__":
     unittest.main()

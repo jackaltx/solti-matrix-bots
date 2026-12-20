@@ -70,12 +70,17 @@ what makes it different: its handlers and its own storage.
 | | `send_text()`: plain text, optional length cap, never raises |
 | | `setup_logging()`, `run(main)`: one log format; config errors exit 1 with one line |
 | | `get_db()`, `get_s3()`, `ensure_bucket()`, `estimate_cost()`, `new_stats()` |
+| | media: `fetch_media()` (tells the room on failure), `save_media()` (S3 key `[prefix/]YYYY/MM/<id>.<ext>`), `claude_vision()`, `strip_json_fence()` |
+| | `require("nio", ...)`: missing packages exit 1 with one line, before the bot's imports |
 
 A minimal bot:
 
 ```python
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'common'))
 import bot_common
+
+bot_common.require("nio")
+
 from nio import RoomMessageText
 
 bot_common.setup_logging()

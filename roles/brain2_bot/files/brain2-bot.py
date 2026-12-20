@@ -21,7 +21,6 @@ pattern). Running by hand: secrets come from the environment, or from the file n
 BOT_SECRETS_FILE.
 """
 
-import asyncio
 import json
 import logging
 import os
@@ -30,27 +29,15 @@ import sys
 import uuid
 from datetime import datetime, timezone
 
-try:
-    from nio import AsyncClient, RoomMessage, MatrixRoom
-except ImportError:
-    print("Error: matrix-nio not installed", file=sys.stderr)
-    sys.exit(1)
-
-try:
-    from anthropic import Anthropic
-except ImportError:
-    print("Error: anthropic not installed", file=sys.stderr)
-    sys.exit(1)
-
-try:
-    from pymongo import MongoClient
-    from pymongo.errors import ConnectionFailure, ServerSelectionTimeoutError
-except ImportError:
-    print("Error: pymongo not installed", file=sys.stderr)
-    sys.exit(1)
-
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'common'))
 import bot_common  # noqa: E402
+
+bot_common.require("nio", "anthropic", "pymongo")
+
+from nio import AsyncClient, RoomMessage, MatrixRoom  # noqa: E402
+from anthropic import Anthropic  # noqa: E402
+from pymongo import MongoClient  # noqa: E402
+from pymongo.errors import ConnectionFailure, ServerSelectionTimeoutError  # noqa: E402
 
 bot_common.setup_logging()
 logger = logging.getLogger(__name__)

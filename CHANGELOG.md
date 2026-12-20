@@ -17,6 +17,11 @@ All notable changes to this collection will be documented here.
   in the deploy shell (an unset one used to render empty and overwrite the working value);
   override with `-e bot_allow_empty_secrets=true`
 - brain2 answers real Matrix mentions (`m.mentions`) as well as `@localpart` typed as text
+- `bot_common` media helpers, used by salty and card-capture: `fetch_media()` (Matrix download,
+  tells the room on failure), `media_key()` / `s3_put()` / `save_media()` (same S3 key layout as
+  before), `claude_vision()` (one image + prompt, token stats), `strip_json_fence()`
+- `bot_common.require()`: a bot names its packages before importing them; a missing one exits 1
+  with one line naming the pip package (replaces each bot's try/except ImportError blocks)
 
 ### Changed
 - salty-bot, card-capture-bot, brain2-bot and matrix-watcher start, read secrets, log in

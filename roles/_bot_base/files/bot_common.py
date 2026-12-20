@@ -23,6 +23,10 @@ What a bot gets from here, so its own file holds only what makes it different:
         bot_common.run(main)                         # one clear error line and exit 1 on bad config
 
 Inside handlers: bot_common.is_allowed(sender), await bot_common.send_text(client, room_id, body).
+Media (Matrix → S3 → Claude): fetch_media(), save_media(), claude_vision(), strip_json_fence().
+
+Before its third-party imports a bot calls bot_common.require("nio", "anthropic", ...), so a
+missing package stops it with one clear line instead of a traceback.
 
 Vault paths are templates filled from the environment the role sets, never from defaults
 baked into code: {bot_host} ← VAULT_BOT_HOST, {matrix_host} ← VAULT_MATRIX_HOST,
@@ -39,9 +43,12 @@ pip package. Only stdlib is imported at module level; pymongo, boto3 and nio are
 inside the functions that need them.
 """
 
+import base64
+import importlib.util
 import json
 import logging
 import os
+import re
 import string
 import sys
 import tempfile
@@ -53,6 +60,21 @@ logger = logging.getLogger(__name__)
 
 
 # ── Startup: errors, logging, config ─────────────────────────────────────────────
+
+# Import name → the pip package that provides it, for the error message.
+_PACKAGES = {"nio": "matrix-nio", "bson": "pymongo", "pymongo": "pymongo",
+             "anthropic": "anthropic", "boto3": "boto3"}
+
+
+def require(*modules: str) -> None:
+    """Exit 1 with one line naming the missing packages. Call before the bot's own imports."""
+    missing = [m for m in modules if importlib.util.find_spec(m) is None]
+    if missing:
+        pkgs = ", ".join(_PACKAGES.get(m, m) for m in missing)
+        print(f"Error: Python package(s) not installed: {pkgs} "
+              f"(the role installs them into the bot's venv)", file=sys.stderr)
+        sys.exit(1)
+
 
 class BotStartupError(RuntimeError):
     """A configuration or credential problem that stops the bot before it listens."""
@@ -608,6 +630,103 @@ def ensure_bucket(bucket: str):
             logger.info(f"S3 bucket created: {bucket}")
         else:
             raise
+
+
+# ── Media: Matrix → S3 → Claude ─────────────────────────────────────────────────
+
+MEDIA_EXT = {
+    "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
+    "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov",
+    "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a",
+    "audio/wav": "wav", "audio/webm": "webm", "audio/aac": "aac",
+}
+VISION_TYPES = ("image/jpeg", "image/png", "image/gif", "image/webp")
+
+
+async def fetch_media(client, room_id: str, mxc_url: str, what: str = "file",
+                      default_type: str = "application/octet-stream") -> tuple[bytes, str] | None:
+    """
+    Download an mxc:// upload. Returns (bytes, media_type), or None after telling the room
+    why ("⚠️ Could not download <what>." / "⚠️ Download failed: <error>").
+    """
+    try:
+        resp = await client.download(mxc=mxc_url)
+    except Exception as e:
+        logger.error(f"{what.capitalize()} download failed: {e}")
+        await send_text(client, room_id, f"⚠️ Download failed: {e}")
+        return None
+    body = getattr(resp, 'body', None)
+    if not body:
+        await send_text(client, room_id, f"⚠️ Could not download {what}.")
+        return None
+    return body, (getattr(resp, 'content_type', None) or default_type)
+
+
+def media_key(name: str, media_type: str, prefix: str = "", default_ext: str = "bin",
+              now=None) -> str:
+    """S3 key [<prefix>/]YYYY/MM/<name>.<ext>, the layout both capture bots already use."""
+    from datetime import datetime, timezone
+    now = now or datetime.now(timezone.utc)
+    ext = MEDIA_EXT.get(media_type, default_ext)
+    head = f"{prefix}/" if prefix else ""
+    return f"{head}{now.year}/{now.month:02d}/{name}.{ext}"
+
+
+def s3_put(bucket: str, key: str, data: bytes, media_type: str) -> None:
+    """Upload bytes to S3/MinIO. Raises on failure."""
+    get_s3().put_object(Bucket=bucket, Key=key, Body=data, ContentType=media_type)
+    logger.info(f"S3 upload: {bucket}/{key} ({len(data):,} bytes)")
+
+
+async def save_media(client, room_id: str, bucket: str, data: bytes, media_type: str,
+                     name: str, prefix: str = "", default_ext: str = "bin",
+                     fail_msg: str = "⚠️ S3 upload failed") -> str | None:
+    """media_key + s3_put. Returns the key, or None after telling the room "<fail_msg>: <error>"."""
+    key = media_key(name, media_type, prefix, default_ext)
+    try:
+        s3_put(bucket, key, data, media_type)
+    except Exception as e:
+        logger.error(f"S3 upload failed: {e}")
+        await send_text(client, room_id, f"{fail_msg}: {e}")
+        return None
+    return key
+
+
+def strip_json_fence(raw: str) -> str:
+    """Remove a ```json ... ``` fence a model sometimes wraps around JSON output."""
+    raw = raw.strip()
+    if raw.startswith("```"):
+        raw = re.sub(r'^```[a-z]*\n?', '', raw).rstrip('`').strip()
+    return raw
+
+
+async def claude_vision(api_key: str, model: str, image_bytes: bytes, media_type: str,
+                        prompt: str, max_tokens: int = 1024, stats: dict | None = None) -> str:
+    """
+    One image plus a text prompt to Claude; returns the reply text. Counts api_calls and
+    tokens into stats when given. Raises on API errors (each bot decides what to say).
+    """
+    from anthropic import AsyncAnthropic
+
+    if media_type not in VISION_TYPES:
+        media_type = "image/jpeg"
+    b64 = base64.standard_b64encode(image_bytes).decode()
+    resp = await AsyncAnthropic(api_key=api_key).messages.create(
+        model=model,
+        max_tokens=max_tokens,
+        messages=[{
+            "role": "user",
+            "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}},
+                {"type": "text", "text": prompt},
+            ],
+        }],
+    )
+    if stats is not None:
+        stats["api_calls"] = stats.get("api_calls", 0) + 1
+        stats["input_tokens"] = stats.get("input_tokens", 0) + resp.usage.input_tokens
+        stats["output_tokens"] = stats.get("output_tokens", 0) + resp.usage.output_tokens
+    return resp.content[0].text.strip()
 
 
 # ── Model pricing / cost estimation ─────────────────────────────────────────────

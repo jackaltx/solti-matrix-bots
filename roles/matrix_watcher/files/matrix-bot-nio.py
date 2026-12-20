@@ -30,21 +30,16 @@ Requirements:
     pip install matrix-nio
 """
 
-import asyncio
-import json
 import os
 import sys
 from datetime import datetime
 
-try:
-    from nio import AsyncClient, RoomMessageText, RoomMessage, MatrixRoom
-except ImportError:
-    print("Error: matrix-nio not installed", file=sys.stderr)
-    print("Install with: pip install matrix-nio", file=sys.stderr)
-    sys.exit(1)
-
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'common'))
 import bot_common  # noqa: E402
+
+bot_common.require("nio")
+
+from nio import AsyncClient, RoomMessage, MatrixRoom  # noqa: E402
 
 bot_common.setup_logging()
 
