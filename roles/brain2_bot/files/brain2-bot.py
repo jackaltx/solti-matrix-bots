@@ -356,9 +356,20 @@ async def send_reply(room: MatrixRoom, message: str, client: AsyncClient):
     await bot_common.send_text(client, room.room_id, message, max_len=MAX_OUTPUT_LENGTH)
 
 
-def extract_text(body: str, bot_mention: str) -> str:
+def is_mentioned(event, bot_user_id: str) -> bool:
+    """A real Matrix mention (m.mentions, sent when the name is picked from the
+    client's autocomplete) or the bot's @localpart typed as plain text."""
+    content = getattr(event, 'source', {}).get('content', {})
+    mentioned = content.get('m.mentions', {}).get('user_ids', [])
+    localpart = bot_user_id.split(':')[0][1:]
+    return bot_user_id in mentioned or f"@{localpart}" in event.body.lower()
+
+
+def extract_text(body: str, bot_mention: str, display_name: str = "") -> str:
     localpart = bot_mention.lstrip('@')
     text = re.sub(rf'@{re.escape(localpart)}(?::[^\s]+)?[:\s]*', '', body, flags=re.IGNORECASE)
+    if display_name:                                                            # mention pill: "<name>: ..."
+        text = re.sub(rf'^\s*{re.escape(display_name)}[:,]?\s*', '', text, flags=re.IGNORECASE)
     text = re.sub(r'^\*\s+', '', text)                                          # Matrix edit prefix
     text = re.sub(r'^(hey|hi|hello|please)[,:]?\s*', '', text, flags=re.IGNORECASE)
     return text.strip().rstrip('?!.')
@@ -372,7 +383,7 @@ async def message_callback(room: MatrixRoom, event: RoomMessage,
         return
 
     localpart = bot_user_id.split(':')[0][1:]
-    if f"@{localpart}" not in event.body.lower():
+    if not is_mentioned(event, bot_user_id):
         return
 
     if not bot_common.is_allowed(event.sender, ALLOWED_USERS):
@@ -380,7 +391,7 @@ async def message_callback(room: MatrixRoom, event: RoomMessage,
         await send_reply(room, f"⚠️ Unauthorized user: {event.sender}", client)
         return
 
-    text = extract_text(event.body, f"@{localpart}")
+    text = extract_text(event.body, f"@{localpart}", room.user_name(bot_user_id) or "")
     logger.info(f"Message from {event.sender}: {text[:80]}")
 
     # Slash commands — anything starting with / or bare mention
@@ -388,7 +399,7 @@ async def message_callback(room: MatrixRoom, event: RoomMessage,
         cmd = text.lstrip('/').split()[0].lower() if text else ""
 
         if cmd in ("", "help"):
-            await send_reply(room, """\
+            await send_reply(room, f"""\
 **Brain2 Bot — Commands**
 
   /help    — this message
@@ -396,9 +407,9 @@ async def message_callback(room: MatrixRoom, event: RoomMessage,
   /cost    — session API usage and estimated cost
 
 Anything else is classified and stored:
-  `@solti-brain2 idea: build a Grafana dashboard for MongoDB`
-  `@solti-brain2 Bob Chen, email bob@example.com`
-  `@solti-brain2 project: add WireGuard to solti-ensemble`""", client)
+  `@{localpart} idea: build a Grafana dashboard for MongoDB`
+  `@{localpart} Bob Chen, email bob@example.com`
+  `@{localpart} project: add WireGuard to solti-ensemble`""", client)
             return
 
         if cmd == "status":

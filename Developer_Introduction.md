@@ -190,7 +190,7 @@ commands in a configurable working directory. Read-only by design.
 
 ### brain2-bot
 
-Second brain capture bot. Responds to `@solti-brain2` mentions in a designated room.
+Second brain capture bot. Responds to `@brain2` mentions in a designated room.
 Passes each message through a Claude API classifier and stores the result in MongoDB
 under one of five collections: `people`, `projects`, `ideas`, `admin`, or `unclassified`.
 Every classification is also written to a `replay_log` collection for future prompt tuning.

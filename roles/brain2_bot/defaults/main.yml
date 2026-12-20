@@ -42,7 +42,7 @@ bot_properties:
   environment:
     MATRIX_HOMESERVER_URL: "{{ matrix_homeserver_url }}"
     MATRIX_ROOM_ID: "{{ brain2_bot_room }}"
-    MATRIX_BOT_USER_ID: "@solti-brain2:{{ domain }}"
+    MATRIX_BOT_USER_ID: "@brain2:{{ domain }}"
     BRAIN2_MONGODB_URI: "{{ brain2_mongodb_uri }}"
     BRAIN2_MONGODB_DB: "{{ brain2_mongodb_db }}"
     MATRIX_ALLOWED_USERS: "{{ matrix_allowed_users | default('') }}"

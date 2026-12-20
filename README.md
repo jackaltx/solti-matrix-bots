@@ -72,7 +72,7 @@ Smart model selection: Haiku 4.5 for simple tasks, Sonnet 4.5 for complex analys
 
 ### brain2-bot
 
-Second brain capture bot. Responds to `@solti-brain2` mentions, classifies each message
+Second brain capture bot. Responds to `@brain2` mentions, classifies each message
 via Claude API (people / projects / ideas / admin / unclassified), and stores the result
 in MongoDB with a replay log for classifier tuning.
 
