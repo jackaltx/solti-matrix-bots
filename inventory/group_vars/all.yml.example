@@ -17,7 +17,6 @@ matrix_homeserver_url: "https://matrix.{{ domain }}"
 matrix_working_dir_default: "{{ ansible_facts['env']['HOME'] }}/your/working/directory"
 
 # Bot room assignments
-matrix_watcher_room_default: "#solti-verify:{{ domain }}"
 claude_code_bot_room_default: "#solti-dev:{{ domain }}"
 brain2_bot_room_default: "#SecondBrain:{{ domain }}"
 card_capture_bot_room_default: "#CardCapture:{{ domain }}"

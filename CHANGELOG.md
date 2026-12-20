@@ -4,6 +4,11 @@ All notable changes to this collection will be documented here.
 
 ## [Unreleased]
 
+### Removed
+- matrix-watcher (role, script, docs): it was the feedback loop for lint results in
+  `#solti-verify`; CI results now reach Matrix through gh-notify in `#solti-ci`. The bot user
+  and its rooms are deleted on the homeserver
+
 ### Added
 - The shared bot pattern in `bot_common.py`: `BotConfig.from_env()`, `load_secret()` /
   `require_secret()`, `load_vault_secrets()` / `load_vault_credentials()` (Vault path

@@ -53,14 +53,6 @@ which applies the same approach to Podman quadlet services.
 
 ## Available Bots
 
-### matrix-watcher
-
-Event validation bot. Joins a room and logs all Matrix events. Useful for verifying
-infrastructure connectivity and room state. No AI, no user interaction.
-
-- **Dependencies**: `matrix-nio`
-- **Secret**: `MATRIX_SOLTI_MATRIX_WATCHER_TOKEN`
-
 ### claude-code-bot
 
 AI analysis assistant. Responds to `@solti-claude-code` mentions with file reads, code
@@ -126,7 +118,6 @@ Minimum required content:
 domain: "example.com"
 matrix_homeserver_url: "https://matrix.{{ domain }}"
 matrix_working_dir_default: "{{ ansible_facts['env']['HOME'] }}/your/working/directory"
-matrix_watcher_room_default: "#your-room:{{ domain }}"
 claude_code_bot_room_default: "#your-room:{{ domain }}"
 brain2_bot_room_default: "#SecondBrain:{{ domain }}"
 salty_bot_room_default: "#SecondBrain:{{ domain }}"
@@ -152,7 +143,6 @@ chmod 600 ~/.secrets/LabMatrix
 # ~/.secrets/LabMatrix — never commit, chmod 600
 
 # Matrix bot tokens (from Synapse admin API or your matrix_config playbook)
-export MATRIX_SOLTI_MATRIX_WATCHER_TOKEN="syt_YOUR_TOKEN_HERE"
 export MATRIX_SOLTI_CLAUDE_CODE_TOKEN="syt_YOUR_TOKEN_HERE"
 export MATRIX_SOLTI_BRAIN2_TOKEN="syt_YOUR_TOKEN_HERE"
 export MATRIX_SALTY_TOKEN="syt_YOUR_TOKEN_HERE"
@@ -191,13 +181,12 @@ source ~/.secrets/LabMatrix
 ### All bot commands
 
 ```bash
-./manage-bot.sh matrix-watcher prepare
-./manage-bot.sh matrix-watcher deploy
-./manage-bot.sh matrix-watcher verify
-./manage-bot.sh matrix-watcher remove
+./manage-bot.sh brain2-bot prepare
+./manage-bot.sh brain2-bot deploy
+./manage-bot.sh brain2-bot verify
+./manage-bot.sh brain2-bot remove
 
 ./manage-bot.sh claude-code-bot deploy
-./manage-bot.sh brain2-bot deploy
 
 # Remove and delete data
 DELETE_DATA=true ./manage-bot.sh brain2-bot remove
@@ -259,7 +248,6 @@ solti-matrix-bots/
     │   │   └── verify.yml     # Health check
     │   └── templates/
     │       └── bot.service.j2 # Systemd user service template
-    ├── matrix_watcher/
     ├── claude_code_bot/
     ├── brain2_bot/
     ├── salty_bot/

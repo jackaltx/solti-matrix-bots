@@ -18,7 +18,6 @@ service (Redis, etc.), add a column and annotate every existing bot.
 
 | Bot | Matrix | Anthropic | MongoDB | S3 | Redis | Vault path |
 |-----|--------|-----------|---------|-----|-------|------------|
-| matrix-watcher | read | — | — | — | — | — |
 | claude-code-bot | read | claude-haiku (analysis) | — | — | — | `infrastructure/<anthropic_host>/anthropic` |
 | brain2-bot | read | claude-haiku (classify) | write: `ideas`, `replay_log` | — | — | `runtime/<host>/brain2-bot/{mongodb,anthropic}` |
 | card-capture-bot | read | claude-sonnet (vision) | write: `inbox`, `people`, `bot_state`, `replay_log` | write: `card-capture/` | — | `runtime/<host>/card-capture-bot/{mongodb,rustfs,anthropic}` + `infrastructure/<matrix_host>/synapse/bots/card-capture` |
@@ -27,24 +26,6 @@ service (Redis, etc.), add a column and annotate every existing bot.
 ---
 
 ## Per-Bot Detail
-
-### matrix-watcher
-
-**Purpose:** Validates Matrix events — logs what it sees, no persistent state.
-
-| Service | Access | Detail |
-|---------|--------|--------|
-| Matrix | read | Listens on `#solti-verify`, logs all event types |
-| Anthropic | none | — |
-| MongoDB | none | — |
-| S3 | none | — |
-| Redis | none | — |
-
-**Vault paths:** None. Token injected directly via `MATRIX_SOLTI_WATCHER_TOKEN` env var (not yet Vault-sourced).
-
-**Scoped access needed:** Matrix token only.
-
----
 
 ### claude-code-bot
 

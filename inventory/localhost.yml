@@ -17,11 +17,6 @@ all:
           ansible_user: "{{ lookup('env', 'USER') }}"
 
       children:
-        # matrix-watcher bot deployment group
-        matrix_watcher_svc:
-          hosts:
-            localhost:
-
         # claude-code-bot deployment group
         claude_code_bot_svc:
           hosts:

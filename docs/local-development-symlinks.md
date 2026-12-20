@@ -30,7 +30,7 @@ references `jackaltx.solti_matrix_bots` will automatically use your local versio
 # orchestrator playbook or role
 - hosts: matrix_bots
   roles:
-    - jackaltx.solti_matrix_bots.matrix_watcher
+    - jackaltx.solti_matrix_bots.brain2_bot
 ```
 
 Or in `requirements.yml` for documentation purposes — but since the symlink is already in
@@ -51,7 +51,7 @@ ansible-galaxy collection list | grep solti_matrix_bots
 
 # 4. Run from the orchestrator using the collection roles normally
 cd <path-to>/<orchestrator>
-./manage-bot.sh matrix-watcher deploy
+./manage-bot.sh brain2-bot deploy
 ```
 
 ## Switching back to the Galaxy-installed version
